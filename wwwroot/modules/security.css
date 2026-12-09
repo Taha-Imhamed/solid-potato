@@ -1,0 +1,144 @@
+/* Security view (wwwroot/modules/security.js). Host module: Modules/Security/SecurityModule.cs */
+
+.sec-notice { margin-bottom: 16px; }
+.sec-grid { margin-top: 14px; align-items: start; }
+.sec-col { gap: 14px; min-width: 0; }
+.sec-card-head { padding: 14px 18px; }
+.sec-card-head .card-icon { width: 34px; height: 34px; border-radius: 10px; }
+.sec-card-head .card-icon .ic { width: 17px; height: 17px; }
+.sec-body { padding: 8px 18px 16px; }
+.sec-loading { display: flex; align-items: center; gap: 10px; padding: 18px 0; color: var(--muted); font-size: 12.5px; }
+
+/* ---------- Hero ---------- */
+.sec-hero { --sec-c: var(--muted); --sec-soft: var(--surface-3); border-radius: var(--radius-lg); border: 1px solid var(--border-soft); background: var(--surface); overflow: hidden; }
+.sec-hero.ok { --sec-c: var(--green); --sec-soft: var(--green-soft); border-color: rgba(61, 220, 151, 0.22); background: linear-gradient(120deg, rgba(61, 220, 151, 0.08), var(--surface) 55%); }
+.sec-hero.warn { --sec-c: var(--amber); --sec-soft: var(--amber-soft); border-color: rgba(244, 183, 64, 0.25); background: linear-gradient(120deg, rgba(244, 183, 64, 0.08), var(--surface) 55%); }
+.sec-hero.bad { --sec-c: var(--red); --sec-soft: var(--red-soft); border-color: rgba(242, 107, 107, 0.3); background: linear-gradient(120deg, rgba(242, 107, 107, 0.09), var(--surface) 55%); }
+.sec-hero-main { display: flex; align-items: center; gap: 18px; padding: 20px 22px; }
+.sec-hero-icon { width: 58px; height: 58px; flex: none; border-radius: 17px; display: grid; place-items: center; color: var(--sec-c); background: var(--sec-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sec-c) 25%, transparent); }
+.sec-hero-icon .ic { width: 30px; height: 30px; }
+.sec-hero-text { flex: 1; min-width: 0; }
+.sec-hero-text h3 { margin: 0; font: 650 22px/1.2 var(--font-display); color: var(--text); }
+.sec-hero.ok .sec-hero-text h3 { color: var(--green); }
+.sec-hero.warn .sec-hero-text h3 { color: var(--amber); }
+.sec-hero.bad .sec-hero-text h3 { color: var(--red); }
+.sec-hero-text p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.sec-hero-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.sec-hero-actions .icon-btn .spinner { width: 14px; height: 14px; }
+.sec-spin-light { border-color: rgba(255, 255, 255, 0.3); border-top-color: #fff; width: 14px; height: 14px; }
+
+.sec-issues:empty { display: none; }
+.sec-issues { border-top: 1px solid var(--border-soft); padding: 6px 22px 10px; }
+.sec-issue { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); }
+.sec-issue:last-child { border-bottom: 0; }
+.sec-issue .list-main strong { font-size: 12.5px; }
+.sec-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dim); }
+.sec-issue.bad .sec-dot { background: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
+.sec-issue.warn .sec-dot { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+.sec-issue.info .sec-dot { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+
+/* ---------- Scan job ---------- */
+.sec-job { border-top: 1px solid var(--border-soft); padding: 12px 22px; background: rgba(0, 0, 0, 0.12); }
+.sec-job-row { display: flex; align-items: center; gap: 12px; }
+.sec-job-row > .ic { width: 18px; height: 18px; flex: none; }
+.sec-job-row.ok > .ic { color: var(--green); }
+.sec-job-row.bad > .ic { color: var(--amber); }
+.sec-job-row .list-main span { white-space: normal; }
+.sec-job-row .icon-btn { width: 28px; height: 28px; }
+.sec-job-row .icon-btn .ic { width: 14px; height: 14px; }
+.sec-progress { position: relative; height: 4px; margin-top: 10px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.sec-progress > span { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); animation: sec-indeterminate 1.4s ease-in-out infinite; }
+@keyframes sec-indeterminate { 0% { left: -35%; } 100% { left: 100%; } }
+
+/* ---------- Key / value rows ---------- */
+.sec-kv { display: flex; flex-direction: column; }
+.sec-kv-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
+.sec-kv-row > span { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.sec-kv-row > b { font-weight: 600; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sec-kv-row em, .sec-threat-meta em, .sec-time { margin-left: 6px; font-style: normal; font-weight: 500; color: var(--dim); font-size: 11.5px; }
+.sec-kv-row em.warn { color: var(--amber); }
+
+.sec-sub-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 16px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.45px; text-transform: uppercase; color: var(--dim); }
+.sec-sub-head > span:first-child { display: flex; align-items: center; gap: 7px; }
+.sec-sub-head .ic { width: 13px; height: 13px; }
+.sec-sub-head em { font-style: normal; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.sec-links { display: flex; gap: 12px; }
+.sec-link { padding: 0; border: 0; background: none; color: var(--accent-text); font-size: 11.5px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.sec-link:hover { text-decoration: underline; }
+
+.sec-clean { display: flex; align-items: center; gap: 9px; padding: 12px 14px; margin-top: 8px; border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; }
+.sec-clean .ic { width: 16px; height: 16px; color: var(--green); flex: none; }
+.sec-none { padding: 10px 0 2px; color: var(--dim); font-size: 12px; }
+
+/* ---------- Other antivirus ---------- */
+.sec-av-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+.sec-av { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.sec-av > .ic { width: 17px; height: 17px; color: var(--accent-text); flex: none; }
+.sec-av .badge + .badge { margin-left: 4px; }
+
+/* ---------- Threats ---------- */
+.sec-threat { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+.sec-threat:last-child { border-bottom: 0; }
+.sec-threat .list-main strong { font-size: 12.5px; }
+.sec-threat-meta { display: flex; align-items: center; flex: none; }
+.sec-sev { flex: none; min-width: 64px; padding: 3px 0; border-radius: 6px; text-align: center; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); background: var(--surface-3); }
+.sec-sev.high, .sec-sev.severe { color: var(--red); background: var(--red-soft); }
+.sec-sev.moderate { color: var(--amber); background: var(--amber-soft); }
+.sec-sev.low { color: var(--teal); background: var(--teal-soft); }
+
+/* ---------- Firewall ---------- */
+.sec-fw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 8px; }
+.sec-fw { display: flex; flex-direction: column; gap: 3px; padding: 13px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--surface-2); min-width: 0; }
+.sec-fw-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; min-height: 30px; }
+.sec-fw-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); background: var(--surface-3); }
+.sec-fw-icon .ic { width: 15px; height: 15px; }
+.sec-fw strong { font-size: 13px; }
+.sec-fw > span { font-size: 11.5px; color: var(--muted); }
+.sec-fw.on .sec-fw-icon { color: var(--green); background: var(--green-soft); }
+.sec-fw.on > span { color: var(--green); }
+.sec-fw.off { border-color: rgba(242, 107, 107, 0.3); }
+.sec-fw.off .sec-fw-icon { color: var(--red); background: var(--red-soft); }
+.sec-fw.off > span { color: var(--red); }
+.sec-fw .badge { font-size: 9.5px; padding: 2px 7px; }
+
+/* ---------- Windows checks ---------- */
+.sec-checks { display: flex; flex-direction: column; padding-top: 2px; }
+.sec-check { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0; background: transparent; color: var(--text); text-align: left; transition: background 0.15s ease; }
+.sec-check:last-child { border-bottom: 0; }
+.sec-check:hover { background: var(--surface-2); border-radius: 8px; }
+.sec-check-icon { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; color: var(--accent-text); background: var(--accent-soft); }
+.sec-check-icon .ic { width: 16px; height: 16px; }
+.sec-check .list-main strong { font-size: 12.5px; }
+
+/* ---------- Camera / microphone ---------- */
+.sec-app, .sec-fail { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-soft); }
+.sec-app:last-child, .sec-fail:last-child { border-bottom: 0; }
+.sec-app .list-icon, .sec-fail .list-icon { width: 32px; height: 32px; border-radius: 9px; background: var(--surface-2); }
+.sec-app .list-icon .icon-img { width: 22px; height: 22px; }
+.sec-app .list-icon .ic, .sec-fail .list-icon .ic { width: 16px; height: 16px; }
+.sec-app .list-main strong, .sec-fail .list-main strong { font-size: 12.5px; }
+.sec-app.live { margin-top: 6px; padding: 10px 12px; border: 1px solid rgba(242, 107, 107, 0.3); border-radius: 11px; background: var(--red-soft); }
+.sec-cap { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.sec-cap .ic { width: 14px; height: 14px; }
+.sec-cap.live { color: var(--red); }
+.sec-cap em { font-style: normal; font-variant-numeric: tabular-nums; }
+.sec-live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: sec-pulse 1.6s ease-in-out infinite; }
+@keyframes sec-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(242, 107, 107, 0.6); } 50% { box-shadow: 0 0 0 4px rgba(242, 107, 107, 0); } }
+.sec-opt { display: flex; align-items: center; gap: 14px; padding: 13px 18px; border-top: 1px solid var(--border-soft); background: rgba(0, 0, 0, 0.1); }
+.sec-opt .list-main strong { font-size: 12.5px; }
+.sec-opt .list-main span { white-space: normal; }
+.sec-opt .switch input:disabled + .slider { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- Sign-ins ---------- */
+.sec-fail .list-icon { color: var(--red); background: var(--red-soft); }
+.sec-fail .list-main strong em { font-style: normal; font-weight: 500; color: var(--dim); }
+.sec-time { flex: none; white-space: nowrap; }
+.sec-empty { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0 6px; }
+.sec-empty > .ic { width: 34px; height: 34px; padding: 8px; flex: none; border-radius: 10px; color: var(--amber); background: var(--amber-soft); }
+.sec-empty strong { font-size: 13px; }
+.sec-empty p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+@media (max-width: 1180px) {
+  .sec-hero-main { flex-wrap: wrap; }
+  .sec-hero-actions { width: 100%; }
+}

@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiKey Dashboard</title>
+    <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- ============ Sidebar ============ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><i data-icon="keyboard"></i></div>
+        <div class="brand-text">
+          <h1>MultiKey</h1>
+          <p>Dashboard</p>
+        </div>
+      </div>
+
+      <nav id="nav" class="nav" aria-label="Main sections">
+        <button class="nav-item active" data-view="dashboard" data-order="0" type="button"><i data-icon="layout-dashboard"></i><span>Dashboard</span></button>
+        <button class="nav-item" data-view="audio" data-order="30" type="button"><i data-icon="audio-lines"></i><span>Audio</span></button>
+      </nav>
+
+      <!-- Feature modules can add small widgets here (e.g. now playing). -->
+      <div id="sidebarWidgets" class="sidebar-widgets"></div>
+
+      <div class="sidebar-foot">
+        <div id="driverPill" class="status-chip">
+          <span class="status-chip-dot"></span>
+          <span id="driverPillText">Connecting…</span>
+        </div>
+        <p class="sidebar-tip"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Esc</span> pauses interception</p>
+      </div>
+    </aside>
+
+    <!-- ============ Main ============ -->
+    <div class="main">
+      <header class="topbar">
+        <div class="page-heading">
+          <h2 id="pageTitle">Dashboard</h2>
+          <p id="pageSubtitle">Per-device keyboard and numpad macros</p>
+        </div>
+        <div class="topbar-right">
+          <button id="pauseBtn" class="pause-btn" type="button" aria-pressed="false" title="Pause or resume interception (Ctrl + Alt + Esc)">
+            <span class="pause-glyph pause-glyph-on"><i data-icon="pause"></i></span>
+            <span class="pause-glyph pause-glyph-off"><i data-icon="play"></i></span>
+            <span id="pauseLabel">Interception on</span>
+          </button>
+          <button id="minimizeBtn" class="icon-btn" type="button" title="Minimize to tray"><i data-icon="minus"></i></button>
+        </div>
+      </header>
+
+      <div id="driverBanner" class="banner hidden">
+        <div class="banner-icon"><i data-icon="triangle-alert"></i></div>
+        <div class="banner-body">
+          <strong>Interception driver not detected</strong>
+          <p id="driverBannerText">Install the driver so the dashboard can tell your keyboards apart.</p>
+          <ol>
+            <li>Download <b>Interception</b> from <span class="mono">github.com/oblitum/Interception/releases</span>.</li>
+            <li>Open an elevated command prompt in that folder and run <span class="mono">install-interception.exe /install</span>.</li>
+            <li>Reboot, then copy the 64-bit <span class="mono">interception.dll</span> next to <span class="mono">MultiKeyDashboard.exe</span>.</li>
+          </ol>
+        </div>
+        <button id="retryDriverBtn" class="btn btn-ghost" type="button"><i data-icon="refresh-cw"></i>Retry</button>
+      </div>
+
+      <main class="content">
+        <!-- ---------- Dashboard ---------- -->
+        <div id="dashboardView">
+          <section class="section">
+            <div class="section-head">
+              <div>
+                <h3>Devices</h3>
+                <p class="section-sub">Give every keyboard a role. Main keyboards type normally; macro devices run shortcuts.</p>
+              </div>
+              <button id="detectBtn" class="btn btn-primary" type="button"><i data-icon="crosshair"></i>Detect device</button>
+            </div>
+
+            <div id="deviceGrid" class="device-grid"></div>
+
+            <div id="deviceEmpty" class="empty-state hidden">
+              <div class="empty-art"><i data-icon="keyboard"></i></div>
+              <h4>No devices yet</h4>
+              <p>Plug in your keyboards and numpad, then click <b>Detect device</b> and press a key on the device you want to configure.</p>
+            </div>
+          </section>
+
+          <section id="bindingsSection" class="section hidden">
+            <div class="section-head">
+              <div>
+                <h3 id="bindingsTitle">Shortcuts</h3>
+                <p id="bindingsSubtitle" class="section-sub"></p>
+              </div>
+              <button id="addBindingBtn" class="btn btn-primary" type="button"><i data-icon="plus"></i>Add shortcut</button>
+            </div>
+
+            <div id="mainRoleNotice" class="notice hidden">
+              <i data-icon="info"></i>
+              <span>This device is set as a <b>main keyboard</b>, so its keys pass straight through to Windows. Switch it to <b>Macro device</b> to configure shortcuts.</span>
+            </div>
+
+            <div id="bindingGrid" class="binding-grid"></div>
+
+            <div id="bindingEmpty" class="empty-state small hidden">
+              <p>No shortcuts on this device yet. Click <b>Add shortcut</b>, then pick a key.</p>
+            </div>
+          </section>
+
+          <section class="section quick-guide">
+            <div class="guide-card">
+              <span class="guide-step"><i data-icon="crosshair"></i></span>
+              <div>
+                <strong>Detect your devices</strong>
+                <p>Click <b>Detect device</b>, press a key on each keyboard, then choose Main or Macro.</p>
+              </div>
+            </div>
+            <div class="guide-card">
+              <span class="guide-step"><i data-icon="zap"></i></span>
+              <div>
+                <strong>Bind macro keys</strong>
+                <p>Pick a key and choose the app, website, shortcut or sound it should trigger.</p>
+              </div>
+            </div>
+            <div class="guide-card">
+              <span class="guide-step"><i data-icon="keyboard"></i></span>
+              <div>
+                <strong>Keep typing normally</strong>
+                <p>Your main keyboard is never touched. Press <span class="mono">Ctrl + Alt + Esc</span> to pause anytime.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ---------- Audio ---------- -->
+        <div id="audioView" class="hidden">
+          <div id="audioUnavailable" class="empty-state hidden">
+            <div class="empty-art"><i data-icon="volume-x"></i></div>
+            <h4>Audio is not available</h4>
+            <p>Windows audio could not be opened. Check that the Windows Audio service is running, then restart the app.</p>
+          </div>
+
+          <div id="audioContent">
+            <section class="section">
+              <div class="section-head">
+                <div>
+                  <h3>Sound output</h3>
+                  <p class="section-sub">Choose where Windows plays sound. This changes the Windows default output device.</p>
+                </div>
+                <button id="refreshAudioBtn" class="btn btn-ghost small" type="button"><i data-icon="refresh-cw"></i>Refresh</button>
+              </div>
+              <div id="outputList" class="device-list"></div>
+            </section>
+
+            <section class="section card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span class="card-icon"><i data-icon="split"></i></span>
+                  <div>
+                    <h3>Dual output</h3>
+                    <p>Play everything from <b id="dualPrimaryName">your main output</b> on a second device too, for example two headphones at once.</p>
+                  </div>
+                </div>
+                <label class="switch" title="Turn dual output on or off"><input id="dualToggle" type="checkbox" /><span class="slider"></span></label>
+              </div>
+              <div class="card-body">
+                <label class="field">
+                  <span>Also play on</span>
+                  <select id="dualSecondary" class="select"></select>
+                </label>
+                <div id="dualStatus" class="status-line"></div>
+              </div>
+            </section>
+
+            <section class="section card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span class="card-icon"><i data-icon="headphones"></i></span>
+                  <div>
+                    <h3>Headsets &amp; mic monitoring</h3>
+                    <p>Set each headset's headphones and mic. Mute them, or listen to one headset's mic in the other one.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="headset-grid">
+                  <div class="headset-card">
+                    <div class="headset-title"><span class="headset-num">1</span>Headset 1</div>
+                    <label class="field">
+                      <span>Headphones</span>
+                      <div class="select-row">
+                        <select id="hs1Output" class="select"></select>
+                        <button class="icon-btn mute-btn" data-device-select="hs1Output" data-kind="output" type="button" title="Mute or unmute these headphones"></button>
+                      </div>
+                    </label>
+                    <label class="field">
+                      <span>Microphone</span>
+                      <div class="select-row">
+                        <select id="hs1Input" class="select"></select>
+                        <button class="icon-btn mute-btn" data-device-select="hs1Input" data-kind="input" type="button" title="Mute or unmute this microphone"></button>
+                      </div>
+                    </label>
+                  </div>
+                  <div class="headset-card">
+                    <div class="headset-title"><span class="headset-num">2</span>Headset 2</div>
+                    <label class="field">
+                      <span>Headphones</span>
+                      <div class="select-row">
+                        <select id="hs2Output" class="select"></select>
+                        <button class="icon-btn mute-btn" data-device-select="hs2Output" data-kind="output" type="button" title="Mute or unmute these headphones"></button>
+                      </div>
+                    </label>
+                    <label class="field">
+                      <span>Microphone</span>
+                      <div class="select-row">
+                        <select id="hs2Input" class="select"></select>
+                        <button class="icon-btn mute-btn" data-device-select="hs2Input" data-kind="input" type="button" title="Mute or unmute this microphone"></button>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="route-list">
+                  <div class="route-row">
+                    <span class="route-icon"><i data-icon="ear"></i></span>
+                    <div class="route-text">
+                      <strong>Hear Headset 2's mic in Headset 1</strong>
+                      <span id="route21Status" class="status-line"></span>
+                    </div>
+                    <div class="range-row">
+                      <input id="route21Volume" class="range" type="range" min="0" max="150" step="1" />
+                      <span id="route21VolumeLabel" class="range-value">80%</span>
+                    </div>
+                    <label class="switch"><input id="route21Toggle" type="checkbox" /><span class="slider"></span></label>
+                  </div>
+                  <div class="route-row">
+                    <span class="route-icon"><i data-icon="ear"></i></span>
+                    <div class="route-text">
+                      <strong>Hear Headset 1's mic in Headset 2</strong>
+                      <span id="route12Status" class="status-line"></span>
+                    </div>
+                    <div class="range-row">
+                      <input id="route12Volume" class="range" type="range" min="0" max="150" step="1" />
+                      <span id="route12VolumeLabel" class="range-value">80%</span>
+                    </div>
+                    <label class="switch"><input id="route12Toggle" type="checkbox" /><span class="slider"></span></label>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="section card">
+              <div class="card-head">
+                <div class="card-title">
+                  <span class="card-icon"><i data-icon="audio-lines"></i></span>
+                  <div>
+                    <h3>Soundboard</h3>
+                    <p>Play sounds into your mic from your macro keyboard, so people in your call or game hear them.</p>
+                  </div>
+                </div>
+                <label class="switch" title="Send your mic and sounds to the virtual cable"><input id="boardToggle" type="checkbox" /><span class="slider"></span></label>
+              </div>
+              <div class="card-body">
+                <div id="cableNotice" class="notice warn hidden">
+                  <i data-icon="info"></i>
+                  <span>To play sounds into your mic, install a free virtual audio cable such as <b>VB-Audio Virtual Cable</b> (<span class="mono">vb-audio.com/Cable</span>). Then pick <b>CABLE Input</b> below, and choose <b>CABLE Output</b> as the microphone in Discord or your game.</span>
+                </div>
+
+                <div class="board-setup">
+                  <label class="field">
+                    <span>Your microphone</span>
+                    <select id="boardMic" class="select"></select>
+                  </label>
+                  <label class="field">
+                    <span>Send to (virtual cable)</span>
+                    <select id="boardCable" class="select"></select>
+                  </label>
+                  <div class="field">
+                    <span>Mic volume</span>
+                    <div class="range-row">
+                      <input id="boardMicVolume" class="range" type="range" min="0" max="150" step="1" />
+                      <span id="boardMicVolumeLabel" class="range-value">100%</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span>Sounds volume</span>
+                    <div class="range-row">
+                      <input id="boardVolume" class="range" type="range" min="0" max="150" step="1" />
+                      <span id="boardVolumeLabel" class="range-value">80%</span>
+                    </div>
+                  </div>
+                  <div class="field board-monitor">
+                    <span>Also play sounds in my headphones</span>
+                    <div class="select-row">
+                      <label class="switch"><input id="boardMonitorToggle" type="checkbox" /><span class="slider"></span></label>
+                      <select id="boardMonitor" class="select"></select>
+                    </div>
+                  </div>
+                </div>
+                <div id="boardStatus" class="status-line"></div>
+
+                <div id="boardDuckSlot"></div>
+
+                <div id="soundBoard" class="sb-board">
+                  <div class="board-toolbar">
+                    <div class="sb-title">
+                      <h4>Sounds</h4>
+                      <span id="soundCount" class="sb-count"></span>
+                    </div>
+                    <div class="board-toolbar-actions">
+                      <label class="sb-search" title="Search all pages">
+                        <i data-icon="search"></i>
+                        <input id="soundSearch" type="search" placeholder="Search sounds" spellcheck="false" autocomplete="off" />
+                      </label>
+                      <button id="stopSoundsBtn" class="btn btn-ghost small" type="button" title="Stop every sound that is playing"><i data-icon="square"></i>Stop all</button>
+                      <button id="addSoundsBtn" class="btn btn-primary small" type="button" title="Choose audio files to add to this page"><i data-icon="plus"></i>Add sounds</button>
+                    </div>
+                  </div>
+                  <div class="sb-tabs-row">
+                    <div id="soundTabs" class="sb-tabs" role="tablist" aria-label="Soundboard pages"></div>
+                    <button id="addSoundPageBtn" class="sb-tab-add" type="button" title="Add a page"><i data-icon="plus"></i><span>Page</span></button>
+                  </div>
+                  <div id="soundGrid" class="sound-grid"></div>
+                  <div id="soundEmpty" class="empty-state small sb-empty">
+                    <div class="empty-art"><i data-icon="music"></i></div>
+                    <p id="soundEmptyText">No sounds on this page yet. Click <b>Add sounds</b> or drag MP3, WAV, M4A or OGG files here from File Explorer, then bind each one to a key.</p>
+                  </div>
+                  <div id="soundDrop" class="sb-drop hidden" aria-hidden="true">
+                    <div class="sb-drop-inner">
+                      <span class="sb-drop-icon"><i data-icon="upload"></i></span>
+                      <strong>Drop to add sounds</strong>
+                      <span id="soundDropTarget">to this page</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Sound editor (opened from a sound's edit button) -->
+                <div id="soundEditor" class="overlay hidden">
+                  <div class="modal-card sb-editor" role="dialog" aria-modal="true" aria-labelledby="sbEditTitle">
+                    <div class="modal-head">
+                      <div class="sb-edit-head">
+                        <span id="sbEditBadge" class="sb-edit-badge"></span>
+                        <div>
+                          <h3 id="sbEditTitle">Edit sound</h3>
+                          <p id="sbEditSub" class="section-sub"></p>
+                        </div>
+                      </div>
+                      <button class="icon-btn" id="sbEditClose" type="button" title="Close"><i data-icon="x"></i></button>
+                    </div>
+                    <div class="modal-body">
+                      <div class="sb-edit-grid">
+                        <label class="field">
+                          <span>Name</span>
+                          <input id="sbEditName" class="text-input" type="text" maxlength="40" spellcheck="false" />
+                        </label>
+                        <label class="field">
+                          <span>Page</span>
+                          <select id="sbEditPage" class="select"></select>
+                        </label>
+                      </div>
+                      <div class="field">
+                        <span>Icon</span>
+                        <div id="sbEditIcons" class="sb-icon-grid"></div>
+                      </div>
+                      <div class="field">
+                        <span>Colour</span>
+                        <div id="sbEditColors" class="sb-color-row"></div>
+                      </div>
+                      <div class="field">
+                        <span>Volume</span>
+                        <div class="range-row">
+                          <input id="sbEditVolume" class="range" type="range" min="0" max="150" step="1" />
+                          <span id="sbEditVolumeLabel" class="range-value">100%</span>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <div class="sb-trim-head">
+                          <span class="field-label">Trim</span>
+                          <span id="sbTrimInfo" class="hint"></span>
+                        </div>
+                        <div id="sbTrim" class="sb-trim">
+                          <div class="sb-trim-track"><span id="sbTrimFill"></span></div>
+                          <input id="sbTrimStart" class="sb-trim-input" type="range" min="0" max="1000" step="1" aria-label="Trim start" />
+                          <input id="sbTrimEnd" class="sb-trim-input" type="range" min="0" max="1000" step="1" aria-label="Trim end" />
+                        </div>
+                        <div class="sb-trim-labels"><span id="sbTrimStartLabel">0:00.0</span><span id="sbTrimEndLabel">0:00.0</span></div>
+                      </div>
+                      <div class="sb-edit-switches">
+                        <div class="sb-switch-row">
+                          <div><strong>Loop</strong><span>Repeat until you press it again or click Stop all.</span></div>
+                          <label class="switch"><input id="sbEditLoop" type="checkbox" /><span class="slider"></span></label>
+                        </div>
+                        <div class="sb-switch-row">
+                          <div><strong>Keys</strong><span id="sbEditKeys">Not on a key yet</span></div>
+                          <button id="sbEditBind" class="btn btn-ghost small" type="button"><i data-icon="keyboard"></i>Bind to key</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="modal-foot">
+                      <button id="sbEditDelete" class="btn btn-ghost small btn-danger" type="button"><i data-icon="trash"></i>Remove sound</button>
+                      <div class="modal-foot-right">
+                        <button id="sbEditPreview" class="btn btn-ghost small" type="button"><i data-icon="play"></i>Preview</button>
+                        <button id="sbEditDone" class="btn btn-primary small" type="button">Done</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Views added by feature modules (wwwroot/modules/*.js) go here. -->
+        <div id="moduleViews"></div>
+      </main>
+
+      <footer class="app-foot">
+        <span id="configPath" class="mono"></span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts"></div>
+
+  <!-- ============ Detect device overlay ============ -->
+  <div id="detectOverlay" class="overlay hidden">
+    <div class="overlay-card detect-card">
+      <div id="detectListening" class="detect-listening">
+        <div class="pulse-wrap">
+          <span class="pulse-ring"></span>
+          <span class="pulse-ring delay"></span>
+          <span class="pulse-core"><i data-icon="keyboard"></i></span>
+        </div>
+        <h3>Press any key on the device</h3>
+        <p>Use the keyboard or numpad you want to identify.</p>
+        <button id="cancelDetectBtn" class="btn btn-ghost" type="button">Cancel</button>
+      </div>
+
+      <div id="detectResult" class="detect-result hidden">
+        <div class="detect-found"><i data-icon="circle-check"></i>Device found</div>
+        <div class="device-id mono" id="detectDeviceId"></div>
+        <label class="field">
+          <span>Friendly name</span>
+          <input id="detectName" class="text-input" type="text" maxlength="40" placeholder="e.g. Side Macro Keyboard" />
+        </label>
+        <div class="role-choice">
+          <label class="role-option">
+            <input type="radio" name="detectRole" value="main" />
+            <span><b>Main keyboard</b><small>Normal typing, keys pass through</small></span>
+          </label>
+          <label class="role-option">
+            <input type="radio" name="detectRole" value="macro" checked />
+            <span><b>Macro device</b><small>Keys can trigger actions</small></span>
+          </label>
+        </div>
+        <div class="overlay-actions">
+          <button id="detectAgainBtn" class="btn btn-ghost" type="button">Detect again</button>
+          <button id="saveDetectBtn" class="btn btn-primary" type="button">Save device</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Shortcut editor ============ -->
+  <div id="bindingModal" class="overlay hidden">
+    <div class="modal-card modal-xl">
+      <header class="modal-head">
+        <div>
+          <h3 id="bindingModalTitle">Add shortcut</h3>
+          <p id="bindingDeviceName" class="section-sub"></p>
+        </div>
+        <button class="icon-btn close-modal" type="button" aria-label="Close"><i data-icon="x"></i></button>
+      </header>
+
+      <div class="modal-body">
+        <section class="keyboard-editor">
+          <div class="keyboard-editor-head">
+            <div class="kb-selected">
+              <span id="recordKeycap" class="key-chip">—</span>
+              <span id="recordStatus">Choose a key below.</span>
+            </div>
+            <div class="kb-tools">
+              <button id="rerecordBtn" class="btn btn-ghost small" type="button"><i data-icon="keyboard"></i>Press a key on the device</button>
+              <div class="segmented keyboard-layout-switch">
+                <button class="layout-btn active" data-layout="full" type="button">Keyboard</button>
+                <button class="layout-btn" data-layout="numpad" type="button">Numpad</button>
+              </div>
+            </div>
+          </div>
+          <div class="keyboard-frame">
+            <div id="visualKeyboard" class="visual-keyboard" aria-label="Interactive keyboard layout"></div>
+          </div>
+          <div id="keyAssignmentDetail" class="key-assignment-detail">Click a key. Assigned keys show their icon; clicking one edits it.</div>
+        </section>
+
+        <div class="modal-columns">
+          <section class="modal-col">
+            <div class="shortcut-identity">
+              <label class="field shortcut-name-field">
+                <span>Shortcut name</span>
+                <input id="shortcutName" class="text-input" type="text" maxlength="40" placeholder="e.g. Open Discord" />
+              </label>
+              <label class="field category-field">
+                <span>Section</span>
+                <select id="shortcutCategory" class="select">
+                  <option value="general">General</option>
+                  <option value="games">Games</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field">
+              <span>Icon</span>
+              <div id="iconPicker" class="icon-picker" role="group" aria-label="Choose shortcut icon"></div>
+              <p class="hint">Auto uses the website's own logo or the app's icon. Upload any picture to use your own.</p>
+            </div>
+
+            <div class="block-row">
+              <label class="switch">
+                <input id="blockToggle" type="checkbox" checked />
+                <span class="slider"></span>
+              </label>
+              <div>
+                <strong>Block original key</strong>
+                <p>Stops the key from typing in Windows while the action runs.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="modal-col action-block">
+            <span class="field-label">Action</span>
+            <div id="actionTabs" class="tabs">
+              <button class="tab active" data-action="launch" type="button"><i data-icon="app-window"></i>App</button>
+              <button class="tab" data-action="open" type="button"><i data-icon="globe"></i>URL / folder</button>
+              <button class="tab" data-action="media" type="button"><i data-icon="sliders"></i>Media</button>
+              <button class="tab" data-action="shortcut" type="button"><i data-icon="command"></i>Keys</button>
+              <button class="tab" data-action="sound" type="button"><i data-icon="audio-lines"></i>Sound</button>
+              <button class="tab" data-action="more" type="button"><i data-icon="sparkles"></i>More</button>
+            </div>
+
+            <div class="panel" data-panel="launch">
+              <div class="quick-apps">
+                <button class="quick-app" data-app="discord" type="button"><span class="quick-app-icon" data-fallback="message-circle"></span>Discord</button>
+                <button class="quick-app" data-app="spotify" type="button"><span class="quick-app-icon" data-fallback="music"></span>Spotify</button>
+                <button class="quick-app" data-app="chrome" type="button"><span class="quick-app-icon" data-fallback="globe"></span>Chrome</button>
+                <button class="quick-app" data-app="obs" type="button"><span class="quick-app-icon" data-fallback="video"></span>OBS</button>
+                <button class="quick-app" data-app="vscode" type="button"><span class="quick-app-icon" data-fallback="code"></span>VS Code</button>
+              </div>
+              <div class="path-row">
+                <input id="launchPath" class="text-input" type="text" placeholder="C:\Path\to\application.exe" spellcheck="false" />
+                <button id="browseExeBtn" class="btn btn-ghost" type="button"><i data-icon="folder"></i>Browse…</button>
+              </div>
+              <p class="hint">Pick a quick app or browse for any .exe file.</p>
+            </div>
+
+            <div class="panel hidden" data-panel="open">
+              <div class="path-row">
+                <input id="openTarget" class="text-input" type="text" placeholder="https://discord.com  or  C:\Users\me\Projects" spellcheck="false" />
+                <button id="browseFolderBtn" class="btn btn-ghost" type="button"><i data-icon="folder"></i>Folder…</button>
+              </div>
+              <p class="hint">Websites open in your default browser and show their own logo on the key; folders open in File Explorer.</p>
+            </div>
+
+            <div class="panel hidden" data-panel="media">
+              <div class="media-grid">
+                <button class="media-btn" data-media="playpause" type="button"><i data-icon="play-pause"></i>Play / Pause</button>
+                <button class="media-btn" data-media="next" type="button"><i data-icon="skip-forward"></i>Next track</button>
+                <button class="media-btn" data-media="prev" type="button"><i data-icon="skip-back"></i>Previous track</button>
+                <button class="media-btn" data-media="volup" type="button"><i data-icon="volume-2"></i>Volume up</button>
+                <button class="media-btn" data-media="voldown" type="button"><i data-icon="volume-1"></i>Volume down</button>
+                <button class="media-btn" data-media="mute" type="button"><i data-icon="volume-x"></i>Mute speakers</button>
+                <button class="media-btn" data-media="micmute" type="button"><i data-icon="mic-off"></i>Mute microphone</button>
+              </div>
+              <p class="hint">Microphone mute uses the Windows 11 <span class="mono">Win + Alt + K</span> shortcut.</p>
+            </div>
+
+            <div class="panel hidden" data-panel="shortcut">
+              <div class="path-row">
+                <input id="shortcutCombo" class="text-input mono" type="text" readonly placeholder="Click Record combination, then press keys" />
+                <button id="recordComboBtn" class="btn btn-ghost" type="button">Record combination</button>
+              </div>
+              <p class="hint">Example: Ctrl + Shift + M. Press Esc while recording to cancel.</p>
+            </div>
+
+            <div class="panel hidden" data-panel="more">
+              <div id="moduleActionList" class="module-action-list"></div>
+            </div>
+
+            <div class="panel hidden" data-panel="sound">
+              <div id="soundPickList" class="sound-pick-list"></div>
+              <p class="hint">Add and manage sounds in <b>Audio → Soundboard</b>.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer class="modal-foot">
+        <button id="testActionBtn" class="btn btn-ghost" type="button"><i data-icon="play"></i>Test action</button>
+        <div class="modal-foot-right">
+          <button class="btn btn-ghost close-modal" type="button">Cancel</button>
+          <button id="saveBindingBtn" class="btn btn-primary" type="button" disabled><i data-icon="check"></i>Save shortcut</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

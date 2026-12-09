@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+interception.dll
+installer/publish/
+installer/Output/
+*.log
