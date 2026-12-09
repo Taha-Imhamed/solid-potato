@@ -10,7 +10,7 @@
 ;   - removes the older per-user copy, and asks for a restart when a driver was installed.
 
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "2.0.1"
 #endif
 #define AppName "MultiKey Dashboard"
 #define AppExe "MultiKeyDashboard.exe"
@@ -71,7 +71,9 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{sys}\schtasks.exe"; Parameters: "
 Name: "{userdesktop}\{#AppName}"; Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""MultiKeyDashboard (open)"""; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; Comment: "Open {#AppName}"; Flags: runminimized; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: postinstall nowait skipifsilent
+; Post-install entries run as the original (non-admin) user by default, and the app requires
+; admin: start it with Setup's own rights instead.
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: postinstall nowait skipifsilent runascurrentuser
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "StopApp"

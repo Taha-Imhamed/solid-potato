@@ -22,7 +22,7 @@
     <!-- WPF takes per-monitor DPI awareness from the manifest; WFAC010 is a WinForms-only check. -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Product>MultiKey Dashboard</Product>
     <Description>All-in-one Windows control center: per-keyboard macro keys, audio, media, games, system, devices, network, security and a phone remote.</Description>
   </PropertyGroup>
