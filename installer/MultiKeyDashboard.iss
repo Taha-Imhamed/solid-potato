@@ -6,7 +6,8 @@
 ;     folder the user can write to),
 ;   - downloads what the app needs from the official sources: the Interception keyboard driver,
 ;     and the WebView2 runtime when it is missing; optionally VB-Audio Virtual Cable and PawnIO,
-;   - registers the sign-in task, so the app starts in the tray without a UAC prompt,
+;   - registers scheduled tasks: one the shortcuts use to open the app with admin rights and no
+;     UAC prompt, and (if chosen) one that starts it in the tray at sign-in,
 ;   - removes the older per-user copy, and asks for a restart when a driver was installed.
 
 #ifndef AppVersion
@@ -43,7 +44,12 @@ SetupIconFile=..\Assets\app.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
+VersionInfoCompany=Taha Imhamed
+LicenseFile=..\LICENSE
+InfoBeforeFile=privacy.txt
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -52,6 +58,7 @@ UsedUserAreasWarning=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
+Name: "autostart"; Description: "Start MultiKey Dashboard in the tray when I sign in (adds a Windows scheduled task that runs it with administrator rights, without a prompt)"
 Name: "interception"; Description: "Install the Interception keyboard driver (required to tell keyboards apart; needs a restart)"; Check: not InterceptionInstalled
 Name: "vbcable"; Description: "Install VB-Audio Virtual Cable (play the soundboard and voice effects into your mic)"; Flags: unchecked; Check: not VbCableInstalled
 Name: "pawnio"; Description: "Install PawnIO (shows CPU and motherboard temperatures)"; Flags: unchecked; Check: not PawnIOInstalled
@@ -224,7 +231,10 @@ begin
     RunStep('Installing PawnIO...', Tmp + '\PawnIO_setup.exe', '', SW_SHOW);
 
   // Scheduled tasks: start at sign-in and open from the shortcuts, with admin rights and no prompt.
-  RunStep('Registering MultiKey Dashboard to start with Windows...', ExpandConstant('{app}\{#AppExe}'), '--register-tasks', SW_HIDE);
+  if WizardIsTaskSelected('autostart') then
+    RunStep('Registering MultiKey Dashboard to start with Windows...', ExpandConstant('{app}\{#AppExe}'), '--register-tasks', SW_HIDE)
+  else
+    RunStep('Registering the MultiKey Dashboard shortcuts...', ExpandConstant('{app}\{#AppExe}'), '--register-tasks --no-autostart', SW_HIDE);
 end;
 
 function NeedRestart: Boolean;

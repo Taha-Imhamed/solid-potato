@@ -109,14 +109,29 @@ Each tab is a module: a C# class in `Modules/<Name>/` plus `wwwroot/modules/<id>
 
 ## Privacy
 
-Everything runs on your PC. Settings live in `%APPDATA%\MultiKeyDashboard`. The app only connects to the internet for features you use:
+Everything runs on your PC. There is no account, no telemetry and no analytics. Settings live in `%APPDATA%\MultiKeyDashboard`. The app only connects to the internet for features you use:
 - website icons
 - game cover art
 - lyrics ([LRCLIB](https://lrclib.net))
 - the speed test (Cloudflare)
 - Spotify, after you sign in
 - your public IP, only when you click to show it
-- the remote tunnel, only when you turn it on
+- the phone remote "from anywhere" (Microsoft Dev Tunnels or Cloudflare), only when you turn it on
+
+---
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Until signing is approved, releases are unsigned and Windows SmartScreen may warn about them.
+
+- Committers and reviewers: [Taha-Imhamed](https://github.com/Taha-Imhamed)
+- Approvers: [Taha-Imhamed](https://github.com/Taha-Imhamed)
+
+Every release is built from this repository by [GitHub Actions](.github/workflows/release.yml) on GitHub-hosted runners. Each signing request is approved by hand.
+
+**Privacy policy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The [Privacy](#privacy) section lists exactly when it connects and where to. The setup shows the same list before installing.
 
 ---
 
@@ -134,3 +149,7 @@ Built with .NET, WPF and [WebView2](https://developer.microsoft.com/microsoft-ed
 | [Lucide](https://lucide.dev) | Icons |
 
 See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## License
+
+[MIT](LICENSE) © Taha Imhamed. Components downloaded by the setup (Interception, VB-Cable, PawnIO, WebView2) keep their own licences.

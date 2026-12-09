@@ -149,10 +149,34 @@ public sealed class AppModule : IAppModule
     /// sign-in task and the "open" task the Start menu and desktop shortcuts use, so the app starts
     /// with admin rights without a UAC prompt. Returns the process exit code.
     /// </summary>
-    public static int RegisterForSetup()
+    public static int RegisterForSetup(bool autostart)
     {
-        string? error = InstallTasks();
+        string user = WindowsIdentity.GetCurrent().Name;
+        string dir = Path.GetDirectoryName(ExePath) ?? "";
+
+        // The "open" task backs the Start menu and desktop shortcuts: always needed.
+        string? error = CreateTask(OpenTask, user, "", dir, logon: false);
+        if (error == null) error = autostart ? CreateTask(LogonTask, user, "--minimized", dir, logon: true) : RemoveTask(LogonTask);
         RemoveStartupFolderShortcut();
+
+        // Remember the choice, so the app doesn't turn start-at-sign-in back on.
+        try
+        {
+            var store = new ConfigStore();
+            var config = store.Load();
+            Settings settings = new();
+            if (config.Modules.TryGetValue("app", out var element))
+            {
+                settings = element.Deserialize<Settings>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new Settings();
+            }
+            settings.StartWithWindows = autostart;
+            config.Modules["app"] = JsonSerializer.SerializeToElement(settings, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            store.Save(config);
+        }
+        catch
+        {
+            // The tasks are what matters; the setting follows the next time it is changed.
+        }
         return error == null ? 0 : 1;
     }
 

@@ -1,0 +1,25 @@
+MultiKey Dashboard - what this setup does and what the app sends over the internet
+
+WHAT SETUP CHANGES ON YOUR PC
+- Installs the app to Program Files and adds Start menu (and, if you choose, desktop) shortcuts.
+- Downloads and installs, from their official sources, only what you choose on the next pages:
+  the Interception keyboard driver (github.com/oblitum/Interception), the Microsoft Edge WebView2
+  runtime if it is missing, VB-Audio Virtual Cable and PawnIO.
+- Adds Windows scheduled tasks named "MultiKeyDashboard" so the app runs with administrator rights
+  without a prompt: one used by the shortcuts, and (if you choose) one that starts it at sign-in.
+- Uninstalling removes the app, its scheduled tasks and its firewall rule. Drivers you installed
+  stay until you remove them yourself. Your settings stay in %APPDATA%\MultiKeyDashboard.
+
+PRIVACY
+Everything runs on your PC. There is no account, no telemetry and no analytics.
+The app only connects to other computers for features you use:
+- Icons: downloads the logo of a website you add to a key or to the Launcher, from that website.
+- Game cover art: from Steam's image servers (cdn.cloudflare.steamstatic.com) for games
+  installed through Steam. Turn it off by not opening the Games tab.
+- Lyrics: sends the title and artist of the song playing to lrclib.net when you open Lyrics.
+- Speed test (Network tab): only when you click Start, to speed.cloudflare.com.
+- Public IP: only when you click "Show public IP", to api.ipify.org.
+- Spotify: only after you connect your own Spotify developer app.
+- Phone remote "from anywhere": only when you turn it on. It downloads Microsoft's devtunnel
+  or Cloudflare's cloudflared tool and relays your phone's traffic through that service.
+- Setup and optional tools are downloaded from the sites listed above.

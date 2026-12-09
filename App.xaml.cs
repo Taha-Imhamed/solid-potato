@@ -15,7 +15,8 @@ public partial class App : System.Windows.Application
         // Called by the setup program after installing: register the scheduled tasks and exit.
         if (e.Args.Any(a => string.Equals(a, "--register-tasks", StringComparison.OrdinalIgnoreCase)))
         {
-            Shutdown(Modules.Core.AppModule.RegisterForSetup());
+            bool autostart = !e.Args.Any(a => string.Equals(a, "--no-autostart", StringComparison.OrdinalIgnoreCase));
+            Shutdown(Modules.Core.AppModule.RegisterForSetup(autostart));
             return;
         }
 
