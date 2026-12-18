@@ -3,6 +3,9 @@ namespace MultiKeyDashboard;
 /// <summary>Root object persisted to config.json.</summary>
 public sealed class AppConfig
 {
+    /// <summary>Settings file format version (see ConfigStore.CurrentSchema). 0 = saved by 2.0.x.</summary>
+    public int Schema { get; set; }
+
     public List<DeviceConfig> Devices { get; set; } = new();
     public List<BindingConfig> Bindings { get; set; } = new();
     public bool Paused { get; set; }

@@ -1,4 +1,7 @@
-# Builds the setup program: installer\Output\MultiKeyDashboard-Setup-<version>.exe
+# Builds the setup program and the updater:
+#   installer\Output\MultiKeyDashboard-Setup-<version>.exe
+#   installer\Output\MultiKeyDashboard-Updater.exe   (for people who already have the app)
+#   installer\Output\latest.json                     (what the updater reads from the release)
 #
 #   powershell -ExecutionPolicy Bypass -File installer\build.ps1
 #
@@ -35,5 +38,10 @@ if (-not $iscc) { throw 'Inno Setup 6 was not found. Install it with: winget ins
 & $iscc "/DAppVersion=$version" (Join-Path $PSScriptRoot 'MultiKeyDashboard.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed.' }
 
-$setup = Join-Path $PSScriptRoot "Output\MultiKeyDashboard-Setup-$version.exe"
-Write-Host "Setup program: $setup" -ForegroundColor Green
+& $iscc "/DAppVersion=$version" (Join-Path $PSScriptRoot 'Updater.iss')
+if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed on the updater.' }
+
+$output = Join-Path $PSScriptRoot 'Output'
+& (Join-Path $PSScriptRoot 'manifest.ps1') -Dir $output -Version $version
+Write-Host "Setup program: $(Join-Path $output "MultiKeyDashboard-Setup-$version.exe")" -ForegroundColor Green
+Write-Host "Updater:       $(Join-Path $output 'MultiKeyDashboard-Updater.exe')" -ForegroundColor Green

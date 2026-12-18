@@ -9,9 +9,15 @@
 ;   - registers scheduled tasks: one the shortcuts use to open the app with admin rights and no
 ;     UAC prompt, and (if chosen) one that starts it in the tray at sign-in,
 ;   - removes the older per-user copy, and asks for a restart when a driver was installed.
+;
+; Updating: run this setup (or MultiKeyDashboard-Updater.exe, which downloads it) over an existing
+; install. It keeps the install folder and the options chosen last time, skips the pages already
+; answered, and before replacing anything zips the user's data (%APPDATA%\MultiKeyDashboard: settings,
+; keys, sounds, icons) into %APPDATA%\MultiKeyDashboard\backups. The data folder itself is never
+; touched by setup or uninstall.
 
 #ifndef AppVersion
-  #define AppVersion "2.0.1"
+  #define AppVersion "2.1.0"
 #endif
 #define AppName "MultiKey Dashboard"
 #define AppExe "MultiKeyDashboard.exe"
@@ -55,6 +61,8 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
 UsedUserAreasWarning=no
+UsePreviousTasks=yes
+UsePreviousAppDir=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
@@ -64,6 +72,7 @@ Name: "vbcable"; Description: "Install VB-Audio Virtual Cable (play the soundboa
 Name: "pawnio"; Description: "Install PawnIO (shows CPU and motherboard temperatures)"; Flags: unchecked; Check: not PawnIOInstalled
 
 [Files]
+Source: "backup.ps1"; Flags: dontcopy
 Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
@@ -81,6 +90,8 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{sys}\schtasks.exe"; Parameters: "/
 ; Post-install entries run as the original (non-admin) user by default, and the app requires
 ; admin: start it with Setup's own rights instead.
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: postinstall nowait skipifsilent runascurrentuser
+; A silent update (the updater) reopens the app if it was running before.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""MultiKeyDashboard (open)"""; Flags: runhidden nowait; Check: ReopenAfterSilentUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "StopApp"
@@ -95,6 +106,46 @@ FinishedRestartMessage=A driver was installed, so Windows needs to restart befor
 var
   DownloadPage: TDownloadWizardPage;
   RestartNeeded: Boolean;
+  WasRunning: Boolean;
+
+const
+  UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8C6F2A4E-6B1D-4F2A-9E57-3D1B7A4C9E21}_is1';
+
+// The version already installed, or '' for a new install.
+function InstalledVersion: String;
+begin
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Result) then
+    if not RegQueryStringValue(HKLM32, UninstallKey, 'DisplayVersion', Result) then
+      Result := '';
+end;
+
+function IsUpdate: Boolean;
+begin
+  Result := InstalledVersion <> '';
+end;
+
+function ReopenAfterSilentUpdate: Boolean;
+begin
+  Result := WizardSilent and WasRunning;
+end;
+
+// When updating, the licence, privacy note and options were already seen and chosen.
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := IsUpdate and ((PageID = wpLicense) or (PageID = wpInfoBefore) or (PageID = wpSelectTasks));
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := '';
+  if IsUpdate then
+    Result := 'Update MultiKey Dashboard ' + InstalledVersion + ' to {#AppVersion}.' + NewLine + NewLine +
+      'Your settings, keys, sounds and icons are kept. A backup of them is saved first to:' + NewLine +
+      Space + ExpandConstant('{userappdata}\MultiKeyDashboard\backups') + NewLine + NewLine;
+  if MemoDirInfo <> '' then Result := Result + MemoDirInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo;
+end;
 
 function InterceptionInstalled: Boolean;
 begin
@@ -130,6 +181,11 @@ end;
 
 procedure InitializeWizard;
 begin
+  if IsUpdate then
+  begin
+    WizardForm.WelcomeLabel1.Caption := 'Update MultiKey Dashboard';
+    WizardForm.ReadyLabel.Caption := 'Setup is ready to update MultiKey Dashboard. Your data stays where it is.';
+  end;
   DownloadPage := CreateDownloadPage('Downloading components',
     'Setup is downloading what MultiKey Dashboard needs from the official sources.', @OnDownloadProgress);
 end;
@@ -140,8 +196,10 @@ begin
   if CurPageID <> wpReady then Exit;
 
   DownloadPage.Clear;
-  // Always: the 64-bit interception.dll the app loads comes from the same release as the driver.
-  DownloadPage.Add('{#InterceptionUrl}', 'Interception.zip', '');
+  // The 64-bit interception.dll the app loads comes from the same release as the driver. An update
+  // keeps the one already installed, so updating also works when that site is unreachable.
+  if WizardIsTaskSelected('interception') or not FileExists(ExpandConstant('{app}\interception.dll')) then
+    DownloadPage.Add('{#InterceptionUrl}', 'Interception.zip', '');
   if not WebView2Installed then
     DownloadPage.Add('{#WebView2Url}', 'MicrosoftEdgeWebview2Setup.exe', '');
   if WizardIsTaskSelected('vbcable') then
@@ -169,10 +227,36 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
+  Script, Data, From: String;
 begin
-  // Close a running copy (old or new) so its files can be replaced.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := '';
+  // Close a running copy (old or new) so its files can be replaced; remember it to reopen it.
+  WasRunning := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq {#AppExe}" /NH | find /I "{#AppExe}"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+
+  // Back up the user's data before an update replaces anything.
+  Data := ExpandConstant('{userappdata}\MultiKeyDashboard');
+  if IsUpdate and DirExists(Data) then
+  begin
+    WizardForm.StatusLabel.Caption := 'Backing up your settings...';
+    ExtractTemporaryFile('backup.ps1');
+    Script := ExpandConstant('{tmp}\backup.ps1');
+    From := InstalledVersion;
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -Data "' + Data + '" -From "' + From + '" -To "{#AppVersion}"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    begin
+      Log('Data backup failed (exit code ' + IntToStr(Code) + ').');
+      // Nothing has been changed yet. Never update without a backup unless the user says so.
+      if SuppressibleMsgBox('Setup could not back up your MultiKey Dashboard settings before updating.' + #13#10#13#10 +
+        'Your settings are still in place and setup has not changed anything. Update anyway?',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) <> IDYES then
+        Result := 'The update was cancelled because your settings could not be backed up. Nothing was changed.';
+    end
+    else
+      Log('Data backed up before the update.');
+  end;
 end;
 
 function Unzip(const ZipFile, Dest: String): Boolean;
@@ -205,7 +289,7 @@ begin
 
   // Interception: the DLL next to the app, and the driver itself when chosen.
   WizardForm.StatusLabel.Caption := 'Setting up the Interception keyboard driver...';
-  if Unzip(Tmp + '\Interception.zip', Tmp + '\interception') then
+  if FileExists(Tmp + '\Interception.zip') and Unzip(Tmp + '\Interception.zip', Tmp + '\interception') then
   begin
     if not CopyFile(Tmp + '\interception\Interception\library\x64\interception.dll',
       ExpandConstant('{app}\interception.dll'), False) then

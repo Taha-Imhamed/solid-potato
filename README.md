@@ -20,6 +20,22 @@
 
 > Windows SmartScreen may warn about the setup, because it is not code-signed. Click **More info → Run anyway** if you trust this repository.
 
+## Update (keep your settings)
+
+Already have MultiKey Dashboard? Download **[MultiKeyDashboard-Updater.exe](https://github.com/Taha-Imhamed/solid-potato/releases/latest/download/MultiKeyDashboard-Updater.exe)** and run it. Do not uninstall first.
+
+The updater:
+1. finds the version you have,
+2. downloads the newest setup from this repository's releases and checks its SHA-256 against the release's `latest.json`,
+3. backs up your data to `%APPDATA%\MultiKeyDashboard\backups\before-update-<old>-to-<new>-<time>.zip` (the newest 5 backups are kept),
+4. installs the update over the old version with the options you chose last time, and reopens the app.
+
+Your data is never in the install folder: settings, keyboards, key bindings, sounds, icons and module data live in `%APPDATA%\MultiKeyDashboard`, which neither the setup nor the uninstaller deletes. Running the full setup over an existing install does the same backup and keeps everything too.
+
+To restore a backup: exit the app from the tray, unzip the backup into `%APPDATA%\MultiKeyDashboard` (replace the files), and open the app again.
+
+Settings are saved crash-safely: each save writes a new file and swaps it in, and the previous version is kept as `config.json.bak`. If `config.json` is ever damaged, the app loads the backup copy and keeps the damaged file aside instead of starting empty.
+
 The app runs as administrator. It needs that for the keyboard driver, temperatures, the FPS counter, services, Wi-Fi passwords and the firewall rule for the phone remote. Apps, games and websites you open from it still start as your normal user.
 
 ---
@@ -81,7 +97,7 @@ cd solid-potato
 # Run a development build (no admin needed; admin-only features show a hint)
 dotnet run
 
-# Build the setup program -> installer\Output\MultiKeyDashboard-Setup-<version>.exe
+# Build the setup program, the updater and latest.json -> installer\Output\
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 

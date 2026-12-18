@@ -65,7 +65,9 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           $dir = if ($env:SIGNING_ENABLED -eq 'true') { 'installer/Signed' } else { 'installer/Output' }
-          $files = Get-ChildItem $dir -Filter *.exe | ForEach-Object { $_.FullName }
+          # latest.json must hold the hash of the file that is actually published (signed or not).
+          ./installer/manifest.ps1 -Dir $dir -Version $tag.TrimStart('v')
+          $files = @(Get-ChildItem $dir -Filter *.exe | ForEach-Object { $_.FullName }) + (Join-Path $dir 'latest.json')
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber
