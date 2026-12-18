@@ -16,6 +16,25 @@ public sealed class AudioPlusSettings
 
     public DuckSettings Duck { get; set; } = new();
 
+    /// <summary>"Boost quiet mic".</summary>
+    public BoostSettings Boost { get; set; } = new();
+
+    /// <summary>"Studio voice" preset and values.</summary>
+    public StudioSettings Studio { get; set; } = new();
+
+    /// <summary>"Duo cam (OmeTV)".</summary>
+    public DuoSettings Duo { get; set; } = new();
+
+    /// <summary>Everything the mic processor needs: mic effects + boost + studio voice.</summary>
+    public MicFxParams BuildFxParams() => Fx.ToParams() with
+    {
+        Boost = Boost.Enabled,
+        BoostAuto = Boost.Mode == "auto",
+        BoostGainDb = (float)Boost.GainDb,
+        BoostTargetDb = (float)Boost.TargetDb,
+        Studio = Studio.ToParams()
+    };
+
     /// <summary>Clamps everything into range (hand-edited or older configs).</summary>
     public void Sanitize()
     {
@@ -41,6 +60,13 @@ public sealed class AudioPlusSettings
 
         Duck ??= new DuckSettings();
         Duck.Sanitize();
+
+        Boost ??= new BoostSettings();
+        Boost.Sanitize();
+        Studio ??= new StudioSettings();
+        Studio.Sanitize();
+        Duo ??= new DuoSettings();
+        Duo.Sanitize();
     }
 }
 

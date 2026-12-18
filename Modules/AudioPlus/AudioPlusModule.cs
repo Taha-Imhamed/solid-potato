@@ -17,9 +17,10 @@ namespace MultiKeyDashboard.Modules.AudioPlus;
 /// </list>
 /// Action types: audioplus.ptt (target: capture device id or "default"), audioplus.mictoggle (same targets),
 /// audioplus.voicefx (target: preset id or "off"), audioplus.record (target: "toggle", "start" or "stop"),
-/// audioplus.duck (target: "toggle", "on" or "off": turns soundboard ducking on/off).
+/// audioplus.duck (target: "toggle", "on" or "off": turns soundboard ducking on/off),
+/// audioplus.duo (target: "toggle", "start" or "stop": Duo cam for OmeTV, see AudioPlusModule.Voice.cs).
 /// </summary>
-public sealed class AudioPlusModule : IAppModule
+public sealed partial class AudioPlusModule : IAppModule
 {
     private ModuleContext _ctx = null!;
     private AudioPlusSettings _settings = new();
@@ -42,7 +43,7 @@ public sealed class AudioPlusModule : IAppModule
         _settings = context.GetSettings<AudioPlusSettings>();
         _settings.Sanitize();
 
-        _fx.Current = _settings.Fx.ToParams();
+        _fx.Current = _settings.BuildFxParams();
         var audio = context.Audio;
         if (audio != null)
         {
@@ -73,6 +74,8 @@ public sealed class AudioPlusModule : IAppModule
         context.RegisterAction("audioplus.voicefx", VoiceFxAction);
         context.RegisterAction("audioplus.record", RecordAction);
         context.RegisterAction("audioplus.duck", DuckAction);
+
+        StartVoice();
     }
 
     public void OnPageReady()
@@ -81,6 +84,8 @@ public sealed class AudioPlusModule : IAppModule
         PostRecorder(withList: true);
         _micTest?.RequestState();
         _mixer?.RequestRefresh();
+        PostVoice();
+        PostDuo();
     }
 
     public void Handle(string type, JsonElement payload)
@@ -199,6 +204,10 @@ public sealed class AudioPlusModule : IAppModule
                 break;
             case "micTestClear":
                 _micTest?.Clear();
+                break;
+
+            default:
+                HandleVoice(type, payload);
                 break;
         }
     }
@@ -491,6 +500,7 @@ public sealed class AudioPlusModule : IAppModule
         _mixer?.SetVisible(visible);
         _meterTimer?.Change(visible ? 0 : Timeout.Infinite, visible ? 100 : Timeout.Infinite);
         if (visible) PostState();
+        VoiceVisibilityChanged(visible);
     }
 
     private void OnDevicesChanged()
@@ -547,7 +557,7 @@ public sealed class AudioPlusModule : IAppModule
         if (incoming == null) return;
         incoming.Sanitize();
         _settings.Fx = incoming;
-        _fx.Current = incoming.ToParams(); // Audible at once.
+        _fx.Current = _settings.BuildFxParams(); // Audible at once.
         if (ModuleContext.GetBool(payload, "preview")) return; // Slider still moving: save when released.
         _ctx.SaveSettings(_settings);
         PostState();
@@ -559,7 +569,7 @@ public sealed class AudioPlusModule : IAppModule
         var fx = _settings.Fx.Clone();
         fx.Preset = preset;
         _settings.Fx = fx;
-        _fx.Current = fx.ToParams();
+        _fx.Current = _settings.BuildFxParams();
         _ctx.SaveSettings(_settings);
         PostState();
     }
@@ -599,8 +609,15 @@ public sealed class AudioPlusModule : IAppModule
             active = _fx.Active,
             level = Math.Round(_fx.LevelDb, 1),
             gate = Math.Round(_fx.GateGain, 3),
-            threshold = Math.Round(_fx.EffectiveThresholdDb, 1)
+            threshold = Math.Round(_fx.EffectiveThresholdDb, 1),
+            outLevel = Math.Round(_fx.OutLevelDb, 1),
+            boostGain = Math.Round(_fx.BoostGainDb, 1),
+            limiter = Math.Round(_fx.LimiterDb, 1),
+            comp = Math.Round(_fx.CompressorDb, 1),
+            deEss = Math.Round(_fx.DeEssDb, 1),
+            learning = _fx.AutoLearning
         });
+        PostDuoLevels();
     }
 
     // ---------- State ----------
@@ -670,6 +687,7 @@ public sealed class AudioPlusModule : IAppModule
         _recorder?.Dispose();
         _ducker?.Dispose();
         _micTest?.Dispose();
+        DisposeVoice();
         _mixer?.Dispose();
     }
 }

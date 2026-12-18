@@ -9,6 +9,8 @@ namespace MultiKeyDashboard.Modules.AudioPlus;
 /// back on a chosen output, optionally through the current mic effects. Nothing is written to disk; the
 /// take is dropped on the next test, on <see cref="Clear"/> and when the app closes.
 /// All Core Audio work runs on one MTA work queue.
+/// <para>A/B ("Studio voice"): records 5 s, then plays the take through the mic effects, a short pause,
+/// and the raw take, so the two can be compared.</para>
 /// </summary>
 internal sealed class MicTester : IDisposable
 {
@@ -22,6 +24,7 @@ internal sealed class MicTester : IDisposable
     // Guarded by _lock
     private float[] _take = Array.Empty<float>();
     private int _length;
+    private int _limit;
     private WaveFormat? _format;
     private float _livePeak;
     private float _liveRmsSum;
@@ -33,7 +36,9 @@ internal sealed class MicTester : IDisposable
     private WasapiCapture? _capture;
     private MMDevice? _outDevice;
     private WasapiOut? _player;
-    private PlaybackPosition? _position;
+    private IPlayPosition? _position;
+    private int _limitSeconds = MaxSeconds;
+    private (string OutputId, int Volume)? _abPending;
     private string _state = "idle"; // idle | recording | ready | playing
     private string? _error;
     private Stats? _stats;
@@ -52,7 +57,18 @@ internal sealed class MicTester : IDisposable
 
     // ================= Commands (any thread) =================
 
-    public void StartRecording(string micId) => _queue.Post(() => DoStartRecording(micId));
+    public void StartRecording(string micId) => _queue.Post(() => { _abPending = null; DoStartRecording(micId, MaxSeconds); });
+
+    /// <summary>A/B: records <paramref name="seconds"/> s, then plays processed, a pause, and raw.</summary>
+    public void StartAb(string micId, string outputId, int volume, int seconds = 5) => _queue.Post(() =>
+    {
+        _abPending = null;
+        DoStopRecording(post: false);
+        DoStopPlayback(post: false);
+        _abPending = (outputId, volume);
+        DoStartRecording(micId, Math.Clamp(seconds, 1, MaxSeconds));
+        if (_state != "recording") _abPending = null;
+    });
     public void StopRecording() => _queue.Post(() => DoStopRecording(post: true));
     public void Play(string outputId, bool withEffects, int volume) => _queue.Post(() => DoPlay(outputId, withEffects, volume));
     public void StopPlayback() => _queue.Post(() => DoStopPlayback(post: true));
@@ -78,7 +94,7 @@ internal sealed class MicTester : IDisposable
 
     // ================= Work queue =================
 
-    private void DoStartRecording(string micId)
+    private void DoStartRecording(string micId, int seconds)
     {
         DoStopRecording(post: false);
         DoStopPlayback(post: false);
@@ -115,6 +131,8 @@ internal sealed class MicTester : IDisposable
                 _format = WaveFormat.CreateIeeeFloatWaveFormat(format.SampleRate, format.Channels);
                 int size = format.SampleRate * format.Channels * MaxSeconds;
                 if (_take.Length != size) _take = new float[size];
+                _limitSeconds = seconds;
+                _limit = format.SampleRate * format.Channels * seconds;
                 _length = 0;
                 _livePeak = 0;
                 _liveRmsSum = 0;
@@ -147,7 +165,7 @@ internal sealed class MicTester : IDisposable
         bool full;
         lock (_lock)
         {
-            int room = _take.Length - _length;
+            int room = Math.Min(_take.Length, _limit) - _length;
             int n = Math.Min(room, samples);
             Array.Copy(_scratch, 0, _take, _length, n);
             _length += n;
@@ -158,7 +176,7 @@ internal sealed class MicTester : IDisposable
                 _liveRmsSum += _scratch[i] * _scratch[i];
             }
             _liveRmsCount += n;
-            full = _length >= _take.Length;
+            full = _length >= Math.Min(_take.Length, _limit);
         }
         if (full) _queue.Post(() => { if (_state == "recording") DoStopRecording(post: true); });
     }
@@ -178,6 +196,13 @@ internal sealed class MicTester : IDisposable
             if (!HasTake()) _error ??= "Nothing was recorded. Check that the microphone is not muted.";
         }
         if (_state != "playing") _ticker.Change(Timeout.Infinite, Timeout.Infinite);
+        if (_abPending is { } ab && _state == "ready")
+        {
+            _abPending = null;
+            DoPlay(ab.OutputId, withEffects: true, ab.Volume, abCompare: true);
+            return;
+        }
+        _abPending = null;
         if (post) PostState();
     }
 
@@ -186,7 +211,7 @@ internal sealed class MicTester : IDisposable
         lock (_lock) return _length > 0 && _format != null;
     }
 
-    private void DoPlay(string outputId, bool withEffects, int volume)
+    private void DoPlay(string outputId, bool withEffects, int volume, bool abCompare = false)
     {
         if (_state == "recording") DoStopRecording(post: false);
         DoStopPlayback(post: false);
@@ -233,9 +258,21 @@ internal sealed class MicTester : IDisposable
             // A copy: a new recording can't change what is playing.
             var copy = new float[length];
             Array.Copy(take, copy, length);
-            var position = new PlaybackPosition(copy, format);
-            ISampleProvider chain = position;
-            if (withEffects) chain = new EffectsProvider(chain, new MicFxProcessor(_fx, format.SampleRate));
+            ISampleProvider chain;
+            IPlayPosition position;
+            if (abCompare)
+            {
+                var ab = new AbPlayback(copy, format, new MicFxProcessor(_fx, format.SampleRate));
+                position = ab;
+                chain = ab;
+            }
+            else
+            {
+                var plain = new PlaybackPosition(copy, format);
+                position = plain;
+                chain = plain;
+                if (withEffects) chain = new EffectsProvider(chain, new MicFxProcessor(_fx, format.SampleRate));
+            }
             chain = new VolumeSampleProvider(chain) { Volume = Math.Clamp(volume, 0, 150) / 100f };
 
             var player = AudioBits.CreateOutput(device, chain);
@@ -357,7 +394,7 @@ internal sealed class MicTester : IDisposable
         }
         else if (_state == "playing" && _position != null)
         {
-            _post(new { kind = "level", state = _state, seconds = Math.Round(_position.Seconds, 2), peak = Math.Round(AudioBits.Db(_position.Peak()), 1), rms = -120.0 });
+            _post(new { kind = "level", state = _state, seconds = Math.Round(_position.Seconds, 2), peak = Math.Round(AudioBits.Db(_position.Peak()), 1), rms = -120.0, ab = _position.Segment });
         }
     }
 
@@ -371,9 +408,10 @@ internal sealed class MicTester : IDisposable
             kind = "state",
             state = _state,
             seconds = Math.Round(seconds, 2),
-            maxSeconds = MaxSeconds,
+            maxSeconds = _state == "recording" ? _limitSeconds : MaxSeconds,
             error = _error,
-            stats = _stats
+            stats = _stats,
+            ab = _abPending != null ? "recording" : (_state == "playing" ? _position?.Segment : null)
         });
     }
 
@@ -393,8 +431,76 @@ internal sealed class MicTester : IDisposable
         lock (_lock) _take = Array.Empty<float>();
     }
 
+    private interface IPlayPosition
+    {
+        double Seconds { get; }
+        float Peak();
+        /// <summary>"processed" / "raw" during an A/B playback, else null.</summary>
+        string? Segment { get; }
+    }
+
+    /// <summary>
+    /// A/B playback of one take: through the mic effects, 0.6 s of silence, then the raw take.
+    /// The effects run on their own copy, so the raw half is untouched.
+    /// </summary>
+    private sealed class AbPlayback : ISampleProvider, IPlayPosition
+    {
+        private readonly float[] _processed;
+        private readonly float[] _raw;
+        private readonly int _gap;
+        private int _pos;
+        private float _peak;
+
+        public AbPlayback(float[] take, WaveFormat format, IMicProcessor processor)
+        {
+            WaveFormat = format;
+            _raw = take;
+            _processed = (float[])take.Clone();
+            int block = format.SampleRate / 50 * format.Channels;
+            for (int i = 0; i < _processed.Length; i += block)
+            {
+                int n = Math.Min(block, _processed.Length - i);
+                n -= n % format.Channels;
+                if (n <= 0) break;
+                try { processor.Process(_processed, i, n, format.Channels); } catch { }
+            }
+            _gap = (int)(format.SampleRate * 0.6) * format.Channels;
+        }
+
+        public WaveFormat WaveFormat { get; }
+        private int Total => _processed.Length + _gap + _raw.Length;
+        public double Seconds => Volatile.Read(ref _pos) / (double)(WaveFormat.SampleRate * WaveFormat.Channels);
+        public string? Segment => Volatile.Read(ref _pos) < _processed.Length + _gap / 2 ? "processed" : "raw";
+
+        public float Peak()
+        {
+            float p = _peak;
+            _peak = 0;
+            return p;
+        }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int n = Math.Min(count, Total - _pos);
+            if (n <= 0) return 0;
+            float peak = _peak;
+            for (int i = 0; i < n; i++)
+            {
+                int p = _pos + i;
+                float v = p < _processed.Length ? _processed[p]
+                    : p < _processed.Length + _gap ? 0f
+                    : _raw[p - _processed.Length - _gap];
+                buffer[offset + i] = v;
+                peak = Math.Max(peak, Math.Abs(v));
+            }
+            _peak = peak;
+            Volatile.Write(ref _pos, _pos + n);
+            return n;
+        }
+    }
+
     /// <summary>Plays the take once (ends with 0 so WasapiOut stops) and tracks where it is.</summary>
-    private sealed class PlaybackPosition : ISampleProvider
+    private sealed class PlaybackPosition : ISampleProvider, IPlayPosition
     {
         private readonly float[] _data;
         private int _pos;
@@ -408,6 +514,7 @@ internal sealed class MicTester : IDisposable
 
         public WaveFormat WaveFormat { get; }
         public double Seconds => Volatile.Read(ref _pos) / (double)(WaveFormat.SampleRate * WaveFormat.Channels);
+        public string? Segment => null;
 
         public float Peak()
         {

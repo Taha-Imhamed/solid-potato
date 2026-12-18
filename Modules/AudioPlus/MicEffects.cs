@@ -7,7 +7,7 @@ namespace MultiKeyDashboard.Modules.AudioPlus;
 /// publishes it through <see cref="MicFxShared.Current"/>; the audio thread picks it up on its next
 /// buffer. Nothing here is ever mutated after construction, so no locks are needed.
 /// </summary>
-public sealed class MicFxParams
+public sealed record MicFxParams
 {
     public static readonly MicFxParams Off = new();
 
@@ -35,8 +35,23 @@ public sealed class MicFxParams
     /// <summary>Effect wet/dry mix, 0–1.</summary>
     public float Mix { get; init; } = 1f;
 
+    /// <summary>"Boost quiet mic": gain (or auto level), compressor and brickwall limiter.</summary>
+    public bool Boost { get; init; }
+    /// <summary>Auto level instead of the fixed <see cref="BoostGainDb"/>.</summary>
+    public bool BoostAuto { get; init; }
+    /// <summary>Fixed boost, 0–24 dB.</summary>
+    public float BoostGainDb { get; init; }
+    /// <summary>Auto level target, dBFS RMS.</summary>
+    public float BoostTargetDb { get; init; } = -18f;
+
+    /// <summary>"Studio voice" chain (EQ, de-esser, compressor, limiter); <see cref="StudioParams.Off"/> for none.</summary>
+    public StudioParams Studio { get; init; } = StudioParams.Off;
+
+    /// <summary>True when the boost / studio stage (with its limiter) runs.</summary>
+    public bool VoiceChainOn => Boost || Studio.Enabled;
+
     /// <summary>True when the processor leaves the signal untouched.</summary>
-    public bool IsBypass => !HighPass && !Denoise && !Gate && Preset == "off";
+    public bool IsBypass => !HighPass && !Denoise && !Gate && Preset == "off" && !VoiceChainOn;
 }
 
 /// <summary>The voice effect presets, in display order.</summary>
@@ -82,6 +97,12 @@ public sealed class MicFxShared
     private float _levelDb = -120f;
     private float _gateGain = 1f;
     private float _thresholdDb = -45f;
+    private float _outLevelDb = -120f;
+    private float _boostGainDb;
+    private float _limiterDb;
+    private float _compDb;
+    private float _deEssDb;
+    private int _autoLearning;
     private long _lastActivityTicks;
 
     public MicFxParams Current
@@ -99,6 +120,29 @@ public sealed class MicFxShared
     /// <summary>True if a processor ran in the last half second (soundboard mic or "hear myself" live).</summary>
     public bool Active => Environment.TickCount64 - Volatile.Read(ref _lastActivityTicks) < 500;
 
+    /// <summary>RMS output level of the last buffer, dBFS (after every stage).</summary>
+    public float OutLevelDb => Volatile.Read(ref _outLevelDb);
+    /// <summary>Boost gain in use, dB (auto level's current gain in auto mode).</summary>
+    public float BoostGainDb => Volatile.Read(ref _boostGainDb);
+    /// <summary>Limiter gain reduction of the last buffer, dB (≤ 0).</summary>
+    public float LimiterDb => Volatile.Read(ref _limiterDb);
+    /// <summary>Compressor gain reduction of the last buffer, dB (≤ 0).</summary>
+    public float CompressorDb => Volatile.Read(ref _compDb);
+    /// <summary>De-esser reduction of the last buffer, dB (≤ 0).</summary>
+    public float DeEssDb => Volatile.Read(ref _deEssDb);
+    /// <summary>True while auto level heard voice in the last buffer (false = frozen).</summary>
+    public bool AutoLearning => Volatile.Read(ref _autoLearning) != 0;
+
+    internal void ReportChain(float outLevelDb, float boostGainDb, float limiterDb, float compDb, float deEssDb, bool learning)
+    {
+        Volatile.Write(ref _outLevelDb, outLevelDb);
+        Volatile.Write(ref _boostGainDb, boostGainDb);
+        Volatile.Write(ref _limiterDb, limiterDb);
+        Volatile.Write(ref _compDb, compDb);
+        Volatile.Write(ref _deEssDb, deEssDb);
+        Volatile.Write(ref _autoLearning, learning ? 1 : 0);
+    }
+
     internal void Report(float levelDb, float gateGain, float thresholdDb)
     {
         Volatile.Write(ref _levelDb, levelDb);
@@ -109,7 +153,9 @@ public sealed class MicFxShared
 }
 
 /// <summary>
-/// Mic chain: high-pass -> spectral noise reduction -> noise gate -> voice effect (wet/dry) -> soft limiter.
+/// Mic chain: high-pass -> spectral noise reduction -> noise gate -> voice effect (wet/dry) ->
+/// studio voice / boost (<see cref="VoiceChain"/>, ending in a -1 dBFS brickwall limiter) -> soft limiter
+/// (skipped while the brickwall limiter is fully in).
 /// Works on a mono mix of the input (mics are mono) and writes the result back to every channel.
 /// Turning a stage on or off cross-fades it over about 10 ms, so live changes never click.
 /// All buffers are allocated up front; <see cref="Process"/> allocates nothing in steady state.
@@ -135,6 +181,9 @@ public sealed class MicFxProcessor : IMicProcessor
     private float _dnMix;
     private readonly NoiseGate _gate;
     private readonly VoiceEffect _effect;
+    private readonly VoiceChain _chain;
+    private float[] _chainDry = new float[InitialFrames];
+    private float _chainMix;
 
     public MicFxProcessor(MicFxShared shared, int sampleRate)
     {
@@ -146,11 +195,12 @@ public sealed class MicFxProcessor : IMicProcessor
         _denoiser = new SpectralDenoiser(_rate);
         _gate = new NoiseGate(_rate);
         _effect = new VoiceEffect(_rate);
+        _chain = new VoiceChain(_rate);
     }
 
     /// <summary>True when every stage is off and finished fading.</summary>
     private bool Idle(MicFxParams p) =>
-        p.IsBypass && _hpMix <= 0f && _dnMix <= 0f && !_gate.IsClosing && !_effect.IsBusy;
+        p.IsBypass && _hpMix <= 0f && _dnMix <= 0f && !_gate.IsClosing && !_effect.IsBusy && _chainMix <= 0f;
 
     public void Process(float[] buffer, int offset, int count, int channels)
     {
@@ -165,6 +215,7 @@ public sealed class MicFxProcessor : IMicProcessor
             _mono = new float[frames];
             _pre = new float[frames];
             _dry = new float[frames];
+            _chainDry = new float[frames];
         }
 
         // Mono mix in, measuring the input level (RMS, the same scale as the gate threshold).
@@ -184,6 +235,7 @@ public sealed class MicFxProcessor : IMicProcessor
         if (Idle(p))
         {
             _shared.Report(levelDb, 1f, p.GateThresholdDb);
+            _shared.ReportChain(levelDb, 0f, 0f, 0f, 0f, false);
             return; // Leave the buffer bit-exact.
         }
 
@@ -220,8 +272,27 @@ public sealed class MicFxProcessor : IMicProcessor
 
         _effect.Process(_mono, _dry, frames, p);
 
-        // Soft limiter, NaN guard, and back out to every channel.
+        // Studio voice / boost, cross-faded in and out like the other stages.
+        bool chainOn = p.VoiceChainOn;
+        if (chainOn || _chainMix > 0f)
+        {
+            Array.Copy(_mono, _chainDry, frames);
+            _chain.Process(_mono, frames, p, p.Gate && gateGain < 0.5f);
+            float target = chainOn ? 1f : 0f;
+            for (int f = 0; f < frames; f++)
+            {
+                _chainMix = Ramp(_chainMix, target);
+                if (_chainMix >= 1f) continue; // fully limited
+                // Cross-fading (10 ms): keep the blend under the limiter's ceiling too.
+                _mono[f] = SoftClipTo(_chainDry[f] + (_mono[f] - _chainDry[f]) * _chainMix, VoiceChainCeiling);
+            }
+            if (!chainOn && _chainMix <= 0f) _chain.Reset();
+        }
+        bool brickwall = chainOn || _chainMix > 0f; // every sample above is limited or soft-limited under -1 dBFS
+
+        // Soft limiter (unless the brickwall limiter is fully in), NaN guard, and back out to every channel.
         bool bad = false;
+        double outEnergy = 0;
         for (int f = 0, i = offset; f < frames; f++, i += channels)
         {
             float y = _mono[f];
@@ -230,10 +301,15 @@ public sealed class MicFxProcessor : IMicProcessor
                 y = 0f;
                 bad = true;
             }
-            y = SoftClip(y);
+            if (!brickwall) y = SoftClip(y);
+            outEnergy += y * y;
             for (int c = 0; c < channels; c++) buffer[i + c] = y;
         }
         if (bad) ResetState();
+
+        _shared.ReportChain(Db(MathF.Sqrt((float)(outEnergy / frames))), chainOn && p.Boost ? _chain.BoostGainDb : 0f,
+            chainOn ? _chain.LimiterReductionDb : 0f, chainOn ? _chain.CompressorReductionDb : 0f,
+            chainOn ? _chain.DeEssReductionDb : 0f, chainOn && p.Boost && p.BoostAuto && _chain.AutoLearning);
 
         _shared.Report(levelDb, gateGain, p.Gate ? _gate.EffectiveThresholdDb : p.GateThresholdDb);
     }
@@ -263,6 +339,20 @@ public sealed class MicFxProcessor : IMicProcessor
         _denoiser.Reset();
         _gate.Reset();
         _effect.Reset();
+        _chain.Reset();
+    }
+
+    private static readonly float VoiceChainCeiling = MathF.Pow(10f, VoiceChain.CeilingDb / 20f);
+
+    /// <summary>Linear below 80 % of <paramref name="ceiling"/>, then a tanh knee up to the ceiling.</summary>
+    internal static float SoftClipTo(float x, float ceiling)
+    {
+        float a = Math.Abs(x);
+        float knee = 0.8f * ceiling;
+        if (a <= knee) return x;
+        float room = ceiling - knee;
+        float y = knee + room * MathF.Tanh((a - knee) / room);
+        return x < 0 ? -y : y;
     }
 
     /// <summary>Linear below 0.8, then a tanh knee up to a 0.98 ceiling.</summary>
