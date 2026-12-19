@@ -72,5 +72,10 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber
           } else {
-            gh release create $tag $files --title "MultiKey Dashboard $($tag.TrimStart('v'))" --generate-notes
+            $notes = "docs/releases/$tag.md"
+            if (Test-Path $notes) {
+              gh release create $tag $files --title "MultiKey Dashboard $($tag.TrimStart('v'))" --notes-file $notes
+            } else {
+              gh release create $tag $files --title "MultiKey Dashboard $($tag.TrimStart('v'))" --generate-notes
+            }
           }

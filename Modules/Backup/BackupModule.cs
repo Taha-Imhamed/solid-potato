@@ -138,12 +138,12 @@ public sealed class BackupModule : IAppModule
             : Path.Combine(Path.GetTempPath(), "MultiKeyDashboard-update");
         _updates = new UpdateService(manifestUrl, _testServer, downloads);
 
-        context.RegisterAction("backup.now", _ =>
+        context.RegisterAction("backup.now", target =>
         {
             _ = Task.Run(() => BackupNow(fromKey: true));
             return null;
         });
-        context.RegisterAction("backup.checkupdates", _ =>
+        context.RegisterAction("backup.checkupdates", target =>
         {
             _ctx.ShowDashboard("backup");
             _ = Task.Run(() => CheckUpdatesAsync(manual: true));

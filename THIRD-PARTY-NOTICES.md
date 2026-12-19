@@ -10,6 +10,8 @@ MultiKey Dashboard uses the following projects. Each one remains under its own l
 - **Microsoft.Diagnostics.Tracing.TraceEvent**: MIT licence, © Microsoft Corporation.
 - **System.Management**: MIT licence, © .NET Foundation and contributors.
 - **QRCoder**: MIT licence, © Raffael Herrmann and contributors.
+- **Nefarius.ViGEm.Client**: MIT licence, © Nefarius Software Solutions e.U.
+- **Microsoft.ML.OnnxRuntime**: MIT licence, © Microsoft Corporation.
 - **.NET runtime, WPF and Windows Forms** (included in self-contained builds): MIT licence, © .NET Foundation and contributors.
 
 ## Icons

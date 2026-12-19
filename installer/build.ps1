@@ -11,6 +11,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'MultiKeyDashboard.csproj'
 $publish = Join-Path $PSScriptRoot 'publish'
+$expectedPublish = [IO.Path]::GetFullPath((Join-Path $root 'installer\publish'))
+if ([IO.Path]::GetFullPath($publish) -ne $expectedPublish -or
+    -not $expectedPublish.StartsWith([IO.Path]::GetFullPath($root) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The publish folder must be inside this project.'
+}
 
 # Version from the project file.
 [xml]$csproj = Get-Content $project
@@ -18,10 +23,17 @@ $version = ($csproj.Project.PropertyGroup | Where-Object { $_.Version } | Select
 if (-not $version) { $version = '1.0.0' }
 Write-Host "Building MultiKey Dashboard $version" -ForegroundColor Cyan
 
-# 1. Publish a self-contained single-file build (no .NET install needed on the target PC).
+# 1. Publish self-contained files (no .NET install needed on the target PC).
+# Keep native dependencies loose so ONNX Runtime and hardware monitoring DLLs
+# are included reliably across SDK versions. Inno Setup packages the whole folder.
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $publish
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o $publish
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+foreach ($native in @('onnxruntime.dll', 'onnxruntime_providers_shared.dll', 'KernelTraceControl.dll', 'msdia140.dll')) {
+    if (-not (Get-ChildItem -LiteralPath $publish -Recurse -Filter $native)) {
+        throw "The published app is missing a required native dependency: $native"
+    }
+}
 Get-ChildItem $publish -Include *.pdb, *.xml -Recurse | Remove-Item -Force
 # The setup downloads interception.dll from the official release, so never ship a local copy.
 Remove-Item (Join-Path $publish 'interception.dll') -ErrorAction SilentlyContinue

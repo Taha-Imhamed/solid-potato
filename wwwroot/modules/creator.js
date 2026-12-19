@@ -764,3 +764,7 @@
     addClip(path, seek);
     renderEdExport();
   }
+
+  // The Creator frontend is still under development. Register its view only once
+  // the thumbnail, markers, event handlers and message routing are implemented.
+})();

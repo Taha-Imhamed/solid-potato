@@ -129,7 +129,7 @@ internal sealed class PrompterWindow : Window
     }
 
     /// <summary>The phase, progress or speed changed (UI thread).</summary>
-    public event Action? StateChanged;
+    public new event Action? StateChanged;
 
     /// <summary>The user changed something the module should save (bounds, speed, click-through).</summary>
     public event Action? SettingsChanged;

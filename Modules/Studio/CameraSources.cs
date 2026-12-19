@@ -79,7 +79,7 @@ internal static class StudioImages
         if (!info.Exists) throw new FileNotFoundException("The file is gone: " + Path.GetFileName(path));
         if (info.Length > MaxImageBytes) throw new InvalidOperationException("That image is too large (64 MB at most).");
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+        var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
         BitmapSource frame = decoder.Frames[0];
         if (frame.PixelWidth > 16384 || frame.PixelHeight > 16384) throw new InvalidOperationException("That image is too large.");
         if (frame.PixelWidth > maxWidth)
