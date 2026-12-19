@@ -1,0 +1,10 @@
+/* LocalSend space. Shared layout comes from the apps kit (apx-*, injected by the JS); colours only from theme tokens. */
+.ls-drop { border-style: dashed; border-width: 1.5px; border-color: var(--border-strong); background: var(--surface-1); transition: border-color .15s var(--ease), background .15s var(--ease); }
+.ls-drop.over { border-color: var(--primary); background: var(--primary-soft); }
+.ls-drop.disabled { opacity: .7; }
+.ls-drop-inner { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-5); }
+.ls-drop-icon { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: var(--radius-lg); color: var(--primary-text); background: var(--primary-soft); }
+.ls-drop-icon .ic, .ls-drop-icon svg { width: 24px; height: 24px; }
+.ls-drop-text { flex: 1 1 280px; min-width: 0; }
+.ls-drop-text h3 { margin: 0; font-size: var(--text-md); font-weight: 650; }
+.ls-drop-text p { margin: 4px 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }

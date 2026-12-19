@@ -6,8 +6,9 @@ namespace MultiKeyDashboard.Modules.Games;
 
 /// <summary>
 /// Games: a cover-art library of Steam, Epic, Xbox and manually added games, plus Game mode.
+/// Free games, price watch, crosshair, FPS limit and controller live in GamesModule.Extras.cs.
 /// </summary>
-public sealed class GamesModule : IAppModule
+public sealed partial class GamesModule : IAppModule
 {
     private static GamesModule? _instance;
 
@@ -87,12 +88,14 @@ public sealed class GamesModule : IAppModule
         });
 
         _ = ScanAsync();
+        StartExtras();
     }
 
     public void OnPageReady()
     {
         PostLibrary();
         PostGameMode();
+        PostExtras();
     }
 
     public void Handle(string type, JsonElement payload)
@@ -152,6 +155,9 @@ public sealed class GamesModule : IAppModule
                     _schemes = GameModeService.ListSchemes();
                     _ctx.OnUi(PostGameMode);
                 });
+                break;
+            default:
+                HandleExtras(type, payload);
                 break;
         }
     }
@@ -384,6 +390,7 @@ public sealed class GamesModule : IAppModule
         _postTimer?.Stop();
         _gameMode?.Dispose();
         _covers?.Dispose();
+        DisposeExtras();
         if (_instance == this) _instance = null;
     }
 }

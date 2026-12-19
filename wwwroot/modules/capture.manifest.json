@@ -1,0 +1,6 @@
+{
+  "view": { "id": "capture", "title": "Capture", "subtitle": "Instant replay, screen recorder, GIFs, recordings and a key overlay", "icon": "record", "order": 36 },
+  "title": "Capture",
+  "icon": "record",
+  "description": "Instant replay with GPU encoding, screen and window recording, GIF maker, recordings library and an on-screen key overlay."
+}

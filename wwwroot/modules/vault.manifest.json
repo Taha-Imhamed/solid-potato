@@ -1,0 +1,7 @@
+{
+  "eager": true,
+  "view": { "id": "vault", "title": "Vault", "subtitle": "2FA codes, encrypted private files and app lock behind one PIN", "icon": "lock-key", "order": 68 },
+  "title": "Vault",
+  "icon": "lock-key",
+  "description": "PIN-protected 2FA codes, an encrypted private folder and an app lock. Loads at start so 2FA keys and the palette work before the tab opens."
+}

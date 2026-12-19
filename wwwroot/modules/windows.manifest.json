@@ -1,0 +1,6 @@
+{
+  "view": { "id": "windows", "title": "Windows", "subtitle": "Layouts, pin on top, snap zones, panic button and privacy screen", "icon": "app-window", "order": 53 },
+  "title": "Windows",
+  "icon": "app-window",
+  "description": "Saved window layouts, pin on top and transparency, keyboard snap zones, the panic button and the privacy screen."
+}

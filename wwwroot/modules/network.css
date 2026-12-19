@@ -19,15 +19,15 @@
 .net-live-val { display: flex; align-items: center; gap: 9px; }
 .net-live-val > .ic { width: 28px; height: 28px; padding: 6px; border-radius: 8px; }
 .net-live-val.down > .ic { color: var(--teal); background: var(--teal-soft); }
-.net-live-val.up > .ic { color: var(--accent-text); background: var(--accent-soft); }
+.net-live-val.up > .ic { color: var(--muted); background: var(--surface-2); }
 .net-live-val span { display: block; font-size: 11px; color: var(--dim); font-weight: 600; }
 .net-live-val b { display: block; min-width: 92px; font: 650 15px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
 .net-live-body { position: relative; padding-top: 12px; }
 .net-live-chart { display: block; width: 100%; height: 130px; }
 .net-grid { stroke: var(--border-soft); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .net-line-down, .net-line-up { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.net-line-down { stroke: var(--teal); }
-.net-line-up { stroke: var(--accent); }
+.net-line-down { stroke: var(--chart-1); }
+.net-line-up { stroke: var(--chart-2); }
 .net-live-scale { position: absolute; top: 8px; right: 22px; font-size: 10.5px; }
 
 /* Speed test */
@@ -36,8 +36,8 @@
 .net-gauge-svg { width: 100%; height: 100%; overflow: visible; }
 .net-gauge-track, .net-gauge-arc { fill: none; stroke-width: 14; stroke-linecap: round; }
 .net-gauge-track { stroke: var(--surface-3); }
-.net-gauge-arc { stroke: url(#netGaugeGrad); transition: stroke-dasharray 0.25s ease; filter: drop-shadow(0 0 8px rgba(43, 212, 189, 0.35)); }
-.net-gauge-arc.up { filter: drop-shadow(0 0 8px rgba(108, 123, 255, 0.45)); }
+.net-gauge-arc { stroke: url(#netGaugeGrad); transition: stroke-dasharray 0.25s ease; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 35%, transparent)); }
+.net-gauge-arc.up { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--primary) 45%, transparent)); }
 .net-tick { fill: var(--dim); }
 .net-tick-label { fill: var(--dim); font-size: 8.5px; font-weight: 600; text-anchor: middle; font-family: var(--font); }
 .net-gauge-center { position: absolute; left: 0; right: 0; top: 96px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
@@ -54,12 +54,12 @@
 .net-speed-stat b { display: block; margin-top: 8px; font: 650 22px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
 .net-speed-stat b small { font-size: 11px; color: var(--dim); margin-left: 4px; font-weight: 600; }
 .net-speed-meter { margin-top: 0; }
-.net-speed-meter > span { background: linear-gradient(90deg, var(--teal), var(--accent-2)); }
+.net-speed-meter > span { background: var(--primary); }
 .net-speed-actions { flex-wrap: wrap; }
 
 .net-hist-row .list-main { flex: 0 1 220px; }
 .net-hist-bar { flex: 1; min-width: 60px; height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
-.net-hist-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--accent)); }
+.net-hist-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 .net-hist-val { display: flex; align-items: baseline; gap: 5px; width: 112px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .net-hist-val .ic { width: 13px; height: 13px; color: var(--dim); align-self: center; }
 .net-hist-val b { font-size: 14px; }
@@ -93,9 +93,9 @@
 
 /* LAN */
 .net-scan-meter { margin: 0 0 14px; }
-.net-scan-meter > span { background: linear-gradient(90deg, var(--teal), var(--accent)); }
+.net-scan-meter > span { background: var(--primary); }
 #netScanBtn { min-width: 132px; }
-#netScanBtn .spinner { width: 13px; height: 13px; border-color: rgba(255, 255, 255, 0.25); border-top-color: #fff; }
+#netScanBtn .spinner { width: 13px; height: 13px; border-color: color-mix(in srgb, var(--primary-contrast) 25%, transparent); border-top-color: var(--primary-contrast); }
 .net-lan-row.self .list-icon { color: var(--accent-text); background: var(--accent-soft); }
 .net-lan-row.router .list-icon { color: var(--green); background: var(--green-soft); }
 .net-lan-ping { width: 64px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
@@ -106,7 +106,7 @@
 .net-key { min-width: 180px; max-width: 280px; padding: 7px 11px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 7px; flex: none; }
 .net-key.masked { color: var(--dim); letter-spacing: 2px; }
 .net-key.shown { color: var(--text); user-select: text; }
-.net-key.err { color: var(--amber); border-color: rgba(244, 183, 64, 0.3); background: var(--amber-soft); }
+.net-key.err { color: var(--amber); border-color: color-mix(in srgb, var(--warning) 30%, transparent); background: var(--amber-soft); }
 .net-key.err .ic { width: 14px; height: 14px; }
 .net-key .spinner { width: 13px; height: 13px; }
 #netWifiAdmin .ic { flex: none; }
@@ -122,7 +122,7 @@
 .net-share-text strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
 .net-share-text span { font-size: 11.5px; color: var(--dim); }
 .net-qr { display: flex; align-items: center; gap: 34px; padding: 10px 6px 4px; }
-.net-qr-code { flex: none; padding: 14px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px var(--border), 0 18px 50px rgba(0, 0, 0, 0.45); }
+.net-qr-code { flex: none; padding: 14px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px var(--border), var(--shadow-lg); }
 .net-qr-code img { display: block; width: 300px; height: 300px; image-rendering: pixelated; }
 .net-qr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; max-width: 440px; }
 .net-qr-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -134,11 +134,11 @@
 .net-qr-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .net-qr-steps li::marker { color: var(--accent-text); font-weight: 700; }
 .net-qr-wait { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px; color: var(--muted); font-size: 12.5px; }
-.net-qr-error { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--radius); border: 1px solid rgba(242, 107, 107, 0.3); background: var(--red-soft); font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.net-qr-error { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); background: var(--red-soft); font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .net-qr-error > .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--red); }
 .net-qr-error b { color: var(--text); }
 .net-qr-error div { flex: 1; }
-.net-qr-error.warn { border-color: rgba(244, 183, 64, 0.3); background: var(--amber-soft); }
+.net-qr-error.warn { border-color: color-mix(in srgb, var(--warning) 30%, transparent); background: var(--amber-soft); }
 .net-qr-error.warn > .ic { color: var(--amber); }
 
 @media (max-width: 1180px) {

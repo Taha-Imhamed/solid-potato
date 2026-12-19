@@ -1,0 +1,86 @@
+/* Windows view (modules/windows.js). Theme tokens only: see THEME.md. */
+
+.win-tabs button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.win-tabs button .ic { width: 16px; height: 16px; }
+.win-grow { flex: 1; }
+.win-note { margin-bottom: var(--space-5); }
+
+/* Layouts */
+.win-layout-row { gap: var(--space-3); }
+.win-layout-detail { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-4) var(--space-3) 66px; background: var(--surface-0); border-bottom: 1px solid var(--border-soft); }
+.win-layout-win { display: grid; grid-template-columns: 92px 140px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 5px 0; font-size: var(--text-sm); color: var(--muted); }
+.win-layout-win b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-layout-win span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-layout-win .badge { justify-self: start; text-transform: capitalize; }
+.win-layout-win .mono { color: var(--dim); font-size: var(--text-xs); }
+
+/* Pin & opacity */
+.win-search { width: 220px; }
+.win-list .list-row { gap: var(--space-4); }
+.win-row.pinned { background: var(--primary-soft); }
+.win-icon { background: var(--surface-2); }
+.win-icon img, .win-icon .icon-img { width: 22px; height: 22px; object-fit: contain; }
+.win-opacity { display: flex; align-items: center; gap: var(--space-2); width: 230px; flex: none; color: var(--dim); }
+.win-opacity .ic { width: 16px; height: 16px; flex: none; }
+.win-opacity .range { min-width: 0; }
+.win-pin { display: flex; align-items: center; gap: var(--space-2); flex: none; color: var(--dim); }
+.win-pin .ic { width: 16px; height: 16px; }
+.win-row.pinned .win-pin { color: var(--primary-text); }
+
+/* Snap zones */
+.win-gap { width: 160px; flex: none; }
+.win-try { max-width: 360px; }
+.win-monitor-art { padding: var(--space-3); border-radius: var(--radius); background: var(--surface-0); border: 1px solid var(--border-soft); }
+.win-zones-svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.win-monitor-art .win-zones-svg { width: auto; max-width: 100%; height: 140px; margin: 0 auto; }
+.win-zone rect { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
+.win-zone text { fill: var(--muted); font: 600 11px var(--font-display); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.win-zone.clickable { cursor: pointer; }
+.win-zone.clickable:hover rect { fill: var(--primary-soft-strong); stroke: var(--primary); }
+.win-zone.clickable:hover text { fill: var(--primary-text); }
+.win-zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
+.win-zone-card { display: flex; flex-direction: column; }
+.win-zone-art { padding: var(--space-3); background: var(--surface-0); border-bottom: 1px solid var(--border-soft); }
+.win-zone-foot { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
+.win-zone-new { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: 150px; border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); background: transparent; color: var(--muted); font-weight: 600; font-size: var(--text-base); cursor: pointer; transition: 0.15s ease; }
+.win-zone-new:hover { color: var(--primary-text); border-color: var(--primary-line); background: var(--primary-soft); }
+.win-zone-new .ic { width: 22px; height: 22px; }
+.win-editor-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.win-editor-preview { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius); background: var(--surface-0); border: 1px solid var(--border-soft); }
+
+/* Panic */
+.win-danger-icon { color: var(--danger-text); background: var(--danger-soft); }
+.win-panic-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); width: 100%; min-height: 128px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: var(--radius-xl); background: var(--danger-soft); color: var(--danger-text); cursor: pointer; transition: 0.15s ease; }
+.win-panic-btn .ic { width: 34px; height: 34px; }
+.win-panic-btn span { font: 700 var(--text-2xl) var(--font-display); letter-spacing: 0.02em; }
+.win-panic-btn small { font-size: var(--text-sm); color: var(--muted); }
+.win-panic-btn:hover { background: var(--danger); color: var(--primary-contrast); border-color: var(--danger); }
+.win-panic-btn:hover small { color: inherit; opacity: 0.85; }
+.win-panic-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.win-steps .setting-row { padding: 10px 0; }
+.win-step { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.win-step-icon { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: var(--radius); background: var(--surface-2); color: var(--muted); }
+.win-step-icon .ic { width: 16px; height: 16px; }
+.win-step span { display: block; font-size: var(--text-sm); color: var(--muted); }
+.win-ok { color: var(--success-text) !important; }
+.win-bad { color: var(--danger-text) !important; }
+
+/* Privacy */
+.win-privacy-styles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.win-privacy-styles .toggle-tile { width: 100%; }
+.win-privacy-swatch { display: block; width: 100%; height: 44px; border-radius: var(--radius); border: 1px solid var(--border); }
+/* Content colours: a picture of the overlay itself, not theme colours. */
+.win-privacy-swatch.black { background: #000; }
+.win-privacy-swatch.blur { background: linear-gradient(120deg, color-mix(in srgb, var(--primary) 35%, var(--surface-3)), var(--surface-3) 45%, color-mix(in srgb, var(--text) 25%, var(--surface-2))); filter: blur(1.5px); }
+
+.win-modal { width: min(460px, 100%); }
+
+.win-loading { display: flex; flex-direction: column; gap: var(--space-2); }
+.win-sk-row { height: 58px; border-radius: var(--radius-lg); }
+
+@media (max-width: 1100px) {
+  .win-editor-body { grid-template-columns: 1fr; }
+  .win-opacity { width: 160px; }
+  .win-layout-win { grid-template-columns: 80px 110px minmax(0, 1fr); }
+  .win-layout-win .mono { display: none; }
+}

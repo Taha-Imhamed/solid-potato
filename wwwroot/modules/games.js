@@ -1,4 +1,6 @@
-/* Games view: cover-art library (Steam, Epic, Xbox, manual) and Game mode. Host module: Modules/Games/GamesModule.cs */
+/* Games view: cover-art library (Steam, Epic, Xbox, manual) and Game mode, plus a tab host for the extras
+   (games.deals.js: Free games, Price watch; games.tools.js: Crosshair, FPS limit, Controller).
+   Host module: Modules/Games/GamesModule.cs (+ GamesModule.Extras.cs) */
 (() => {
   'use strict';
   const MK = window.MK;
@@ -34,6 +36,65 @@
   let gm = null;
   let ui = { q: '', platform: 'all', sort: null, showSettings: false };
   let running = { apps: [], loading: false, q: '', picked: new Set() };
+
+  /* ---------- tab host (extras register here) ---------- */
+
+  const tabs = [{ id: 'library', label: 'Library', icon: 'library', order: 0 }];
+  let currentTab = 'library';
+  let viewVisible = false;
+  try { currentTab = localStorage.getItem('mk.games.tab') || 'library'; } catch { /* storage off */ }
+
+  /** Extras call MKGames.register({ id, label, icon, order, mount(el), onShow(), onHide() }). */
+  window.MKGames = {
+    register(def) {
+      if (tabs.some((t) => t.id === def.id)) return;
+      tabs.push(def);
+      tabs.sort((a, b) => (a.order || 0) - (b.order || 0));
+      if (root) renderTabs();
+    },
+    open(id) { setTab(id); },
+    get visible() { return viewVisible && !document.hidden; },
+    get currentTab() { return currentTab; }
+  };
+
+  function renderTabs() {
+    const bar = root.querySelector('#gmTabs');
+    const host = root.querySelector('#gmPanels');
+    // A remembered extras tab whose script has not registered yet: show the library meanwhile.
+    const shown = tabs.some((t) => t.id === currentTab) ? currentTab : 'library';
+    bar.innerHTML = tabs.map((t) => `<button type="button" role="tab" data-tab="${esc(t.id)}" class="${t.id === shown ? 'active' : ''}" aria-selected="${t.id === shown}">${MK.icon(t.icon)}<span>${esc(t.label)}</span></button>`).join('');
+    bar.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    tabs.forEach((t) => {
+      if (t.id === 'library' || host.querySelector(`[data-panel="${t.id}"]`)) return;
+      const panel = document.createElement('div');
+      panel.className = 'gm-panel hidden';
+      panel.dataset.panel = t.id;
+      host.appendChild(panel);
+      try { t.mount(panel); } catch (e) { console.error(e); }
+      MK.hydrate(panel);
+    });
+    host.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== shown));
+    if (viewVisible && shown === currentTab && tabs.length > 1) tabEvent(currentTab, 'onShow');
+  }
+
+  function setTab(id) {
+    if (!tabs.some((t) => t.id === id)) return;
+    if (id !== currentTab) tabEvent(currentTab, 'onHide');
+    currentTab = id;
+    try { localStorage.setItem('mk.games.tab', id); } catch { /* storage off */ }
+    if (!root) return;
+    root.querySelectorAll('#gmTabs [data-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === id);
+      b.setAttribute('aria-selected', String(b.dataset.tab === id));
+    });
+    root.querySelectorAll('#gmPanels [data-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== id));
+    if (viewVisible) tabEvent(id, 'onShow');
+  }
+
+  function tabEvent(id, name) {
+    const t = tabs.find((x) => x.id === id);
+    if (t && typeof t[name] === 'function') { try { t[name](); } catch (e) { console.error(e); } }
+  }
 
   /* ---------- helpers ---------- */
 
@@ -80,6 +141,9 @@
   function mount(el) {
     root = el;
     el.innerHTML = `
+      <div class="tab-bar gm-tabs" id="gmTabs" role="tablist"></div>
+      <div id="gmPanels">
+      <div class="gm-panel" data-panel="library">
       <div id="gmRestore"></div>
       <section class="section gm-mode" id="gmMode"></section>
       <section class="section">
@@ -106,6 +170,8 @@
         </div>
         <div id="gmGrid"></div>
       </section>
+      </div>
+      </div>
       <div class="overlay hidden" id="gmModal"></div>`;
 
     el.querySelector('#gmQuery').addEventListener('input', (e) => { ui.q = e.target.value; renderGrid(); });
@@ -138,6 +204,7 @@
         card.querySelector('.gm-cover-art').innerHTML = coverArt(game);
       }
     }, true);
+    renderTabs();
     render();
   }
 
@@ -527,11 +594,26 @@
   MK.registerView({
     id: 'games',
     title: 'Games',
-    subtitle: 'Your game library and Game mode',
+    subtitle: 'Library, Game mode, free games, price watch and gaming tools',
     icon: 'gamepad-2',
     order: 40,
     mount,
-    onShow() { MK.send('games.get'); }
+    onShow() {
+      viewVisible = true;
+      MK.send('games.get');
+      MK.send('games.extrasGet');
+      tabEvent(currentTab, 'onShow');
+    },
+    onHide() {
+      viewVisible = false;
+      tabEvent(currentTab, 'onHide');
+    }
   });
   MK.send('games.get');
+
+  MK.registerSearch?.([
+    { id: 'games.tab.library', title: 'Game library', subtitle: 'Games', icon: 'library', keywords: 'steam epic xbox installed', section: 'Games', run: () => { MK.showView('games'); setTab('library'); } },
+    { id: 'games.gamemode.toggle', title: 'Toggle Game mode', subtitle: 'Games', icon: 'zap', keywords: 'performance notifications', section: 'Games', command: true,
+      run: () => MK.send('games.gameMode', { action: gm && gm.active ? 'off' : 'on' }) }
+  ]);
 })();

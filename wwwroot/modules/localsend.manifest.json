@@ -1,0 +1,13 @@
+{
+  "view": {
+    "id": "localsend",
+    "title": "LocalSend",
+    "subtitle": "Send files between your phone and PC, no cloud",
+    "icon": "upload",
+    "order": 50,
+    "group": "apps"
+  },
+  "title": "LocalSend",
+  "icon": "upload",
+  "description": "Send files phone to PC over your own Wi-Fi, set the receive folder, start in the tray. Installs the official LocalSend build."
+}

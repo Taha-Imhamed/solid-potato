@@ -12,10 +12,12 @@ namespace MultiKeyDashboard.Modules.Remote;
 /// <summary>
 /// Phone remote: a token-protected web page on the LAN that shows the user's shortcuts (or a
 /// Stream Deck style button deck) as a touch button pad, plus now playing, volume, power controls
-/// and Wake-on-LAN. Optionally reachable from anywhere through a Cloudflare quick tunnel with a PIN.
+/// and Wake-on-LAN. Optionally reachable from anywhere through Microsoft Dev Tunnels or a Cloudflare
+/// quick tunnel, with a PIN.
 /// Page side: wwwroot/modules/remote.js; phone page: wwwroot/remote/.
 /// This file: lifetime, LAN server, page messages, connected phones, the shared host API.
-/// Other parts: RemoteModule.Deck.cs, .Anywhere.cs, .Power.cs, .Wake.cs.
+/// Other parts: RemoteModule.Deck.cs, .Anywhere.cs, .Power.cs, .Wake.cs, .Share.cs (files, text,
+/// shared clipboard, Find my PC).
 /// </summary>
 public sealed partial class RemoteModule : IAppModule, IRemoteHost
 {
@@ -69,6 +71,16 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
 
         // Access from anywhere
         public bool TunnelEnabled { get; set; }
+        /// <summary>"devtunnels", "cloudflare", or "" (not decided: Dev Tunnels if Cloudflare's port 7844 is blocked, else Cloudflare).</summary>
+        public string TunnelProvider { get; set; } = "";
+        /// <summary>The user picked the provider (an automatic choice may still follow the network check).</summary>
+        public bool TunnelProviderChosen { get; set; }
+        /// <summary>Id of the persistent dev tunnel ("" = none yet).</summary>
+        public string DevTunnelId { get; set; } = "";
+        /// <summary>Fixed loopback port the dev tunnel forwards to (its link contains it; 0 = not chosen yet).</summary>
+        public int DevTunnelPort { get; set; }
+        /// <summary>The dev tunnel's public URL last seen (to tell the user whether the link is unchanged).</summary>
+        public string DevTunnelUrl { get; set; } = "";
         /// <summary>PBKDF2 hash of the PIN for internet access ("" = none).</summary>
         public string PinHash { get; set; } = "";
         public bool NotifyRemote { get; set; } = true;
@@ -77,6 +89,18 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
         // Power + wake
         public bool PowerEnabled { get; set; } = true;
         public List<WakeTarget> WakeTargets { get; set; } = new();
+
+        // Send files and text, shared clipboard, Find my PC
+        /// <summary>Phone and PC can send each other files and text.</summary>
+        public bool ShareEnabled { get; set; } = true;
+        /// <summary>Where files from the phone go ("" = Downloads\MultiKey Received).</summary>
+        public string ReceiveFolder { get; set; } = "";
+        /// <summary>Largest file the phone may send, in MB.</summary>
+        public int MaxUploadMB { get; set; } = 2048;
+        /// <summary>The phone may read recent clipboard text and send its own (off by default).</summary>
+        public bool ClipboardShare { get; set; }
+        /// <summary>Find my PC on the phone: status, lock, message on screen, ring.</summary>
+        public bool FindEnabled { get; set; } = true;
     }
 
     private sealed class PhoneClient
@@ -119,6 +143,7 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
         if (_volume != null) _volume.Changed += OnVolumeChanged;
 
         StartPower();
+        StartShare();
         StartAnywhere();
 
         NetworkChange.NetworkAddressChanged += OnNetworkChanged;
@@ -137,6 +162,7 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
         _bindingsTimer?.Dispose();
         _volumeTimer?.Dispose();
         DisposeAnywhere();
+        DisposeShare();
         DisposePower();
         _server?.Dispose();
         _server = null;
@@ -185,14 +211,18 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
 
     public void Handle(string type, JsonElement payload)
     {
-        if (HandleDeck(type, payload) || HandleAnywhere(type, payload) || HandlePower(type, payload) || HandleWake(type, payload)) return;
+        if (HandleDeck(type, payload) || HandleAnywhere(type, payload) || HandlePower(type, payload) || HandleWake(type, payload) || HandleShare(type, payload)) return;
         switch (type)
         {
             case "get":
                 SendState();
                 SendDeck();
                 // Adapters, network profile and firewall: only when the view is open (spawns PowerShell/netsh).
-                if (ModuleContext.GetBool(payload, "refresh")) _ = Task.Run(RefreshNetworkAsync);
+                if (ModuleContext.GetBool(payload, "refresh"))
+                {
+                    _ = Task.Run(RefreshNetworkAsync);
+                    RefreshAnywhere();
+                }
                 break;
             case "setEnabled":
                 SetEnabled(ModuleContext.GetBool(payload, "enabled"));
@@ -241,6 +271,8 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
     {
         SendState();
         SendDeck();
+        HookWebView();
+        PostShare();
     }
 
     private void SetEnabled(bool enabled)
@@ -316,15 +348,15 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
         BroadcastBindings();
     }
 
-    private void CopyToClipboard(string text)
+    private void CopyToClipboard(string text, string done = "Link copied.", int maxLength = 2000)
     {
-        if (string.IsNullOrEmpty(text) || text.Length > 2000) return;
+        if (string.IsNullOrEmpty(text) || text.Length > maxLength) return;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             try
             {
                 System.Windows.Clipboard.SetText(text);
-                _ctx.Toast("Link copied.", "success");
+                _ctx.Toast(done, "success");
                 return;
             }
             catch
@@ -727,6 +759,7 @@ public sealed partial class RemoteModule : IAppModule, IRemoteHost
             volume = GetVolume(),
             power = PowerPayload(),
             wake,
+            share = PhoneShareFlags(),
             remote
         };
     }

@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "developer", "title": "Developer", "subtitle": "Ports, environment variables, local servers, git status and tools", "icon": "code", "order": 90 },
+  "title": "Developer",
+  "icon": "code",
+  "description": "Ports in use, environment variable editor with PATH list, local dev servers run as your user, git status of your projects, and JSON/Base64/hash/JWT/regex tools."
+}

@@ -1,11 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MultiKey Dashboard</title>
-    <link rel="icon" href="data:," />
+  <link rel="icon" href="data:," />
+  <script>
+    /* Apply the saved theme before the first paint, so the page never flashes the wrong one.
+       app.js keeps localStorage in step with the app setting (Settings > Appearance). */
+    (function () {
+      var mode = 'light';
+      try { mode = localStorage.getItem('mk.theme') || 'light'; } catch (e) { /* storage blocked */ }
+      var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      root.setAttribute('data-theme-mode', mode);
+      try { if (localStorage.getItem('mk.sidebarCollapsed') === '1') root.classList.add('sidebar-collapsed'); } catch (e) { /* ignore */ }
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="palette.css" />
+  <link rel="stylesheet" href="wizard.css" />
 </head>
 <body>
   <div class="app">
@@ -17,22 +32,41 @@
           <h1>MultiKey</h1>
           <p>Dashboard</p>
         </div>
+        <button id="sidebarCollapseBtn" class="sidebar-collapse" type="button" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true"><i data-icon="panel-left"></i></button>
       </div>
 
+      <!-- Command palette (palette.js): also Ctrl+K / Ctrl+P anywhere in the window. -->
+      <button id="sidebarSearchBtn" class="sidebar-search" type="button" title="Search (Ctrl+K)" aria-label="Search tabs, settings and actions" aria-keyshortcuts="Control+K" aria-haspopup="dialog">
+        <i data-icon="search"></i>
+        <span class="sidebar-search-label">Search...</span>
+        <span class="sidebar-search-keys" aria-hidden="true"><span class="kbd">Ctrl</span><span class="kbd">K</span></span>
+      </button>
+
+      <!-- Main tabs go in #navMain; views registered with a group (e.g. "apps") get a labelled section. -->
       <nav id="nav" class="nav" aria-label="Main sections">
-        <button class="nav-item active" data-view="dashboard" data-order="0" type="button"><i data-icon="layout-dashboard"></i><span>Dashboard</span></button>
-        <button class="nav-item" data-view="audio" data-order="30" type="button"><i data-icon="audio-lines"></i><span>Audio</span></button>
+        <div id="navMain" class="nav-list">
+          <button class="nav-item active" data-view="dashboard" data-order="0" type="button" title="Dashboard"><i data-icon="layout-dashboard" data-icon-dual></i><span>Dashboard</span></button>
+          <button class="nav-item" data-view="audio" data-order="30" type="button" title="Audio"><i data-icon="audio-lines" data-icon-dual></i><span>Audio</span></button>
+        </div>
       </nav>
 
       <!-- Feature modules can add small widgets here (e.g. now playing). -->
       <div id="sidebarWidgets" class="sidebar-widgets"></div>
 
       <div class="sidebar-foot">
-        <div id="driverPill" class="status-chip">
+        <div id="navBottom" class="nav-list" aria-label="Settings"></div>
+        <div id="driverPill" class="status-chip" title="Interception driver">
           <span class="status-chip-dot"></span>
           <span id="driverPillText">Connecting…</span>
         </div>
-        <p class="sidebar-tip"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Esc</span> pauses interception</p>
+        <div class="sidebar-foot-row">
+          <div id="themeToggle" class="theme-toggle" role="radiogroup" aria-label="Theme">
+            <button type="button" data-theme-mode="light" role="radio" title="Light theme" aria-label="Light theme"><i data-icon="sun"></i></button>
+            <button type="button" data-theme-mode="dark" role="radio" title="Dark theme" aria-label="Dark theme"><i data-icon="moon"></i></button>
+            <button type="button" data-theme-mode="system" role="radio" title="Follow Windows" aria-label="Follow Windows"><i data-icon="monitor"></i></button>
+          </div>
+          <p class="sidebar-tip" title="Ctrl + Alt + Esc pauses or resumes interception"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Esc</span></p>
+        </div>
       </div>
     </aside>
 
@@ -608,5 +642,7 @@
 
   <script src="icons.js"></script>
   <script src="app.js"></script>
+  <script src="palette.js"></script>
+  <script src="wizard.js"></script>
 </body>
 </html>

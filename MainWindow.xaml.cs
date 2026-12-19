@@ -67,6 +67,15 @@ public partial class MainWindow : Window
             string value = string.IsNullOrWhiteSpace(text) ? "MultiKey Dashboard" : text;
             _tray.Text = value.Length > 127 ? value[..127] : value;
         });
+        // Modules may add tray menu items (above the separator) and exit the app (restart).
+        _modules.AddTrayItem = (text, onClick) =>
+        {
+            var menu = _tray?.ContextMenuStrip;
+            if (menu == null) return;
+            int index = Math.Max(0, menu.Items.Count - 2);
+            menu.Items.Insert(index, new Forms.ToolStripMenuItem(text, null, (_, _) => onClick()));
+        };
+        _modules.ExitApp = ExitApplication;
         _modules.StartAll();
 
         Loaded += OnLoaded;

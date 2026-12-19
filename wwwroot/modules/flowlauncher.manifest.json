@@ -1,0 +1,13 @@
+{
+  "view": {
+    "id": "flowlauncher",
+    "title": "Flow Launcher",
+    "subtitle": "Search apps, files and the web from one box",
+    "icon": "magnifying-glass",
+    "order": 70,
+    "group": "apps"
+  },
+  "title": "Flow Launcher",
+  "icon": "magnifying-glass",
+  "description": "Install, start and toggle Flow Launcher, see its hotkey and plugins. Installs the official portable build."
+}

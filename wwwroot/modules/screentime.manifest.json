@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "screentime", "title": "Screen time", "subtitle": "How long you use each app and website, kept only on this PC", "icon": "timer", "order": 57 },
+  "title": "Screen time",
+  "description": "Time per app and website, hourly timeline, unlocks, daily limits and an electricity cost estimate. Tracking runs in the background in the host, so the page loads when the tab opens.",
+  "icon": "timer"
+}

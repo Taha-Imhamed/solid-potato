@@ -49,6 +49,29 @@ internal interface IRemoteHost
 
     Task<PinResult> TryPinAsync(IPAddress ip, string pin, string userAgent);
     void SignOut(string sessionHash);
+
+    // ----- Send files and text, shared clipboard, Find my PC (RemoteModule.Share.cs) -----
+
+    /// <summary>What the phone's Send tab shows: limits and the items waiting for the phone.</summary>
+    object GetShareState();
+    ShareResult UploadStart(IPAddress ip, string name, long size, string userAgent);
+    Task<ShareResult> UploadChunkAsync(IPAddress ip, string id, long offset, byte[] data);
+    ShareResult UploadCancel(IPAddress ip, string id);
+    ShareResult ReceiveText(IPAddress ip, string text, string userAgent);
+    /// <summary>A file waiting for the phone (path and name), or null.</summary>
+    (string Path, string Name)? GetOutboxFile(string id);
+    void OutboxDownloaded(string id);
+    object GetClipboard();
+    ShareResult ClipboardFromPhone(IPAddress ip, string text);
+    Task<object> GetFindStatusAsync();
+    Task<ShareResult> FindActionAsync(IPAddress ip, string action, string text, bool remote);
+}
+
+/// <summary>Answer of a share call: JSON for the phone plus the HTTP status (200, or 4xx with "error").</summary>
+internal sealed record ShareResult(int Status, object Payload)
+{
+    public static ShareResult Ok(object payload) => new(200, payload);
+    public static ShareResult Fail(int status, string error, object? extra = null) => new(status, extra ?? new { ok = false, error });
 }
 
 /// <summary>
@@ -57,14 +80,19 @@ internal interface IRemoteHost
 /// background task per connection, and Server-Sent Events for live updates.
 ///
 /// Two listeners: the LAN one (all interfaces, or one address) and, for access from anywhere, a
-/// loopback-only one on a random port that only cloudflared is pointed at. Every request on the
-/// tunnel listener, and every loopback request carrying Cloudflare headers, counts as coming from
-/// the internet: it needs the token AND a PIN session cookie.
+/// loopback-only one that only the tunnel tool (cloudflared: random port; devtunnel: a fixed port,
+/// as its link contains it) is pointed at. Every request on the tunnel listener, and every loopback
+/// request carrying Cloudflare headers, counts as coming from the internet: it needs the token AND
+/// a PIN session cookie. The Host and Origin headers (Dev Tunnels rewrites them to localhost) are not
+/// checked; the relay's client-address header only feeds the per-address limits.
 /// </summary>
 internal sealed class RemoteServer : IDisposable
 {
     private const int MaxHeaderBytes = 8 * 1024;
     private const int MaxBodyBytes = 16 * 1024;
+    /// <summary>One upload chunk from the phone (raw bytes, read only after the token and PIN checks).</summary>
+    public const int MaxChunkBytes = 4 * 1024 * 1024;
+    private const string ChunkPath = "/api/files/chunk";
     private const int MaxConnections = 64;
     private const int MaxEventClients = 24;
     private const int MaxEventClientsPerIp = 4;
@@ -85,6 +113,8 @@ internal sealed class RemoteServer : IDisposable
     private readonly System.Threading.Timer _heartbeat;
     private Listener? _lan;
     private Listener? _tunnel;
+    /// <summary>The same tunnel port on [::1] (best effort), for tools that connect to "localhost" over IPv6.</summary>
+    private Listener? _tunnel6;
 
     public RemoteServer(IRemoteHost host)
     {
@@ -96,9 +126,16 @@ internal sealed class RemoteServer : IDisposable
     public int Port => _lan?.Port ?? 0;
     public IPAddress BindAddress => _lan?.Address ?? IPAddress.Any;
     public bool LanRunning => _lan != null;
-    /// <summary>Random loopback port cloudflared forwards to (0 when off).</summary>
+    /// <summary>Loopback port the tunnel tool forwards to (0 when off).</summary>
     public int TunnelPort => _tunnel?.Port ?? 0;
     public bool Idle => _lan == null && _tunnel == null;
+
+    /// <summary>
+    /// Which tunnel provider is pointed at the tunnel listener, i.e. which proxy header carries the phone's
+    /// address there: Cloudflare's Cf-Connecting-IP, or the X-Forwarded-For the Dev Tunnels relay adds. The
+    /// other provider's header is ignored, so a phone can't pick its own address to dodge the PIN lockouts.
+    /// </summary>
+    public volatile bool TunnelViaDevTunnels;
     public int EventClientCount => _events.Count;
 
     private sealed class Listener
@@ -157,6 +194,10 @@ internal sealed class RemoteServer : IDisposable
         public Dictionary<string, string> Query = new(StringComparer.Ordinal);
         public Dictionary<string, string> Headers = new(StringComparer.OrdinalIgnoreCase);
         public byte[] Body = Array.Empty<byte>();
+        /// <summary>An upload chunk's body, read after authorization (null otherwise).</summary>
+        public BodyReader? DeferredBody;
+        /// <summary>Content-Length of the deferred body, or -1 when it comes chunked.</summary>
+        public int DeferredLength;
         public string Header(string name) => Headers.TryGetValue(name, out var v) ? v : "";
 
         public string? Cookie(string name)
@@ -214,19 +255,33 @@ internal sealed class RemoteServer : IDisposable
         DropEventClients(c => !c.Remote);
     }
 
-    /// <summary>Starts the loopback listener for cloudflared on a free port. Returns an error or null.</summary>
-    public string? StartTunnelListener()
+    /// <summary>
+    /// Starts the loopback-only listener for the tunnel tool: on a free port (<paramref name="port"/> 0, cloudflared),
+    /// or on exactly <paramref name="port"/> (Dev Tunnels: its link contains the port). Moves an existing
+    /// listener to the requested port. Returns an error (e.g. the port is in use) or null.
+    /// </summary>
+    public string? StartTunnelListener(int port = 0)
     {
         lock (_listenLock)
         {
-            if (_tunnel != null) return null;
+            if (_tunnel != null && (port == 0 || _tunnel.Port == port)) return null;
+            if (_tunnel != null)
+            {
+                StopListener(ref _tunnel);
+                StopListener(ref _tunnel6);
+                DropEventClients(c => c.Remote);
+            }
             try
             {
-                var listener = new TcpListener(IPAddress.Loopback, 0);
+                var listener = new TcpListener(IPAddress.Loopback, port);
                 listener.Server.ExclusiveAddressUse = true;
                 listener.Start(64);
-                int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-                _tunnel = new Listener { Socket = listener, Tunnel = true, Cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token), Port = port, Address = IPAddress.Loopback };
+                int bound = ((IPEndPoint)listener.LocalEndpoint).Port;
+                _tunnel = new Listener { Socket = listener, Tunnel = true, Cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token), Port = bound, Address = IPAddress.Loopback };
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+            {
+                return $"Port {port} is already in use.";
             }
             catch (Exception ex)
             {
@@ -234,13 +289,34 @@ internal sealed class RemoteServer : IDisposable
             }
             var tunnel = _tunnel;
             _ = Task.Run(() => AcceptLoopAsync(tunnel));
+
+            try
+            {
+                if (Socket.OSSupportsIPv6)
+                {
+                    var listener6 = new TcpListener(IPAddress.IPv6Loopback, tunnel.Port);
+                    listener6.Server.ExclusiveAddressUse = true;
+                    listener6.Start(64);
+                    _tunnel6 = new Listener { Socket = listener6, Tunnel = true, Cts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token), Port = tunnel.Port, Address = IPAddress.IPv6Loopback };
+                    var tunnel6 = _tunnel6;
+                    _ = Task.Run(() => AcceptLoopAsync(tunnel6));
+                }
+            }
+            catch
+            {
+                // IPv4 loopback is enough for cloudflared (it is given 127.0.0.1) and usually for devtunnel.
+            }
             return null;
         }
     }
 
     public void StopTunnelListener()
     {
-        lock (_listenLock) StopListener(ref _tunnel);
+        lock (_listenLock)
+        {
+            StopListener(ref _tunnel);
+            StopListener(ref _tunnel6);
+        }
         DropEventClients(c => c.Remote);
     }
 
@@ -402,7 +478,7 @@ internal sealed class RemoteServer : IDisposable
     }
 
     /// <summary>Reads from what is already buffered first, then from the socket.</summary>
-    private sealed class BodyReader
+    internal sealed class BodyReader
     {
         private readonly NetworkStream _stream;
         private readonly byte[] _buffer;
@@ -495,13 +571,22 @@ internal sealed class RemoteServer : IDisposable
         }
 
         int bodyStart = headerEnd + 4;
+        // Upload chunks are bigger: their body is read later, once the token and session are checked.
+        bool defer = request.Method == "POST" && request.Path == ChunkPath;
         if (request.Headers.TryGetValue("Transfer-Encoding", out var te))
         {
             if (!allowChunked || !te.Equals("chunked", StringComparison.OrdinalIgnoreCase) || request.Headers.ContainsKey("Content-Length"))
             {
                 throw new HttpError(501, "Chunked bodies are not supported");
             }
-            request.Body = await ReadChunkedAsync(new BodyReader(stream, buffer, bodyStart, length), ct);
+            var chunkedReader = new BodyReader(stream, buffer, bodyStart, length);
+            if (defer)
+            {
+                request.DeferredBody = chunkedReader;
+                request.DeferredLength = -1;
+                return request;
+            }
+            request.Body = await ReadChunkedAsync(chunkedReader, MaxBodyBytes, ct);
             return request;
         }
 
@@ -511,7 +596,14 @@ internal sealed class RemoteServer : IDisposable
         {
             throw new HttpError(400, "Bad Content-Length");
         }
-        if (contentLength > MaxBodyBytes) throw new HttpError(413, "Request too large");
+        if (contentLength > (defer ? MaxChunkBytes : MaxBodyBytes)) throw new HttpError(413, "Request too large");
+
+        if (defer)
+        {
+            request.DeferredBody = new BodyReader(stream, buffer, bodyStart, length);
+            request.DeferredLength = contentLength;
+            return request;
+        }
 
         if (contentLength > 0)
         {
@@ -522,8 +614,8 @@ internal sealed class RemoteServer : IDisposable
         return request;
     }
 
-    /// <summary>A chunked body, capped at MaxBodyBytes in total.</summary>
-    private static async Task<byte[]> ReadChunkedAsync(BodyReader reader, CancellationToken ct)
+    /// <summary>A chunked body, capped at <paramref name="max"/> bytes in total.</summary>
+    private static async Task<byte[]> ReadChunkedAsync(BodyReader reader, int max, CancellationToken ct)
     {
         using var body = new MemoryStream();
         while (true)
@@ -533,7 +625,7 @@ internal sealed class RemoteServer : IDisposable
             string hex = (semi >= 0 ? line[..semi] : line).Trim();
             if (!int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out int size) || size < 0) throw new HttpError(400, "Bad chunk");
             if (size == 0) break;
-            if (body.Length + size > MaxBodyBytes) throw new HttpError(413, "Request too large");
+            if (body.Length + size > max) throw new HttpError(413, "Request too large");
             byte[] chunk = new byte[size];
             await reader.ReadExactAsync(chunk, 0, size, ct);
             body.Write(chunk);
@@ -580,9 +672,27 @@ internal sealed class RemoteServer : IDisposable
     /// The phone's own address for a tunnel request (Cloudflare sets Cf-Connecting-IP; a client
     /// can't override it). IPv6 is cut to its /64 so one home network can't rotate addresses.
     /// </summary>
-    private static IPAddress? CloudflareClientIp(Request request)
+    private static IPAddress? CloudflareClientIp(Request request) =>
+        IPAddress.TryParse(request.Header("Cf-Connecting-IP"), out var ip) ? NormalizeClientIp(ip) : null;
+
+    /// <summary>
+    /// The phone's address behind the Dev Tunnels relay: the last X-Forwarded-For entry, which is the one the
+    /// relay itself adds (anything before it may come from the client).
+    /// </summary>
+    private static IPAddress? ForwardedClientIp(Request request)
     {
-        if (!IPAddress.TryParse(request.Header("Cf-Connecting-IP"), out var ip)) return null;
+        string header = request.Header("X-Forwarded-For");
+        if (header.Length == 0) return null;
+        string last = header.Split(',')[^1].Trim();
+        // "[2001:db8::1]:1234" or "203.0.113.5:1234" forms.
+        if (last.StartsWith('[') && last.IndexOf(']') is int close and > 0) last = last[1..close];
+        else if (last.Count(c => c == ':') == 1) last = last[..last.IndexOf(':')];
+        return IPAddress.TryParse(last, out var ip) ? NormalizeClientIp(ip) : null;
+    }
+
+    /// <summary>IPv4-mapped to IPv4; IPv6 cut to its /64 so one home network can't rotate addresses.</summary>
+    private static IPAddress NormalizeClientIp(IPAddress ip)
+    {
         if (ip.IsIPv4MappedToIPv6) return ip.MapToIPv4();
         if (ip.AddressFamily == AddressFamily.InterNetworkV6)
         {
@@ -603,7 +713,9 @@ internal sealed class RemoteServer : IDisposable
 
         // Internet requests: anything on the tunnel listener, and loopback requests that came through Cloudflare.
         bool viaTunnel = tunnelListener || (IPAddress.IsLoopback(remote) && CloudflareHeaders.Any(h => request.Headers.ContainsKey(h)));
-        IPAddress clientIp = viaTunnel ? CloudflareClientIp(request) ?? remote : remote;
+        IPAddress clientIp = !viaTunnel ? remote
+            : tunnelListener && TunnelViaDevTunnels ? ForwardedClientIp(request) ?? remote
+            : CloudflareClientIp(request) ?? remote;
         string userAgent = request.Header("User-Agent");
 
         if (request.Path == "/favicon.ico")
@@ -778,6 +890,8 @@ internal sealed class RemoteServer : IDisposable
             }
         }
 
+        if (await RouteShareAsync(stream, request, caller, timeout, isGet, head)) return;
+
         if (request.Path.StartsWith("/icons/", StringComparison.Ordinal))
         {
             RequireGet(isGet);
@@ -786,6 +900,156 @@ internal sealed class RemoteServer : IDisposable
         }
 
         throw new HttpError(404, "Not found");
+    }
+
+    // ---------- Send files and text, shared clipboard, Find my PC ----------
+
+    /// <summary>The share routes. Every caller here already passed the token check (and the PIN when remote).</summary>
+    private async Task<bool> RouteShareAsync(NetworkStream stream, Request request, Caller caller, CancellationTokenSource timeout, bool isGet, bool head)
+    {
+        var ct = timeout.Token;
+        switch (request.Path)
+        {
+            case "/api/share":
+                RequireGet(isGet);
+                await SendJsonAsync(stream, _host.GetShareState(), ct);
+                return true;
+            case "/api/files/start":
+            {
+                using var body = ParseJsonBody(request);
+                var root = body.RootElement;
+                string name = StringProperty(root, "name");
+                long size = root.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number && sz.TryGetInt64(out long n) ? n : -1;
+                if (name.Length == 0 || name.Length > 512 || size < 0) throw new HttpError(400, "Missing name or size");
+                await SendShareAsync(stream, _host.UploadStart(caller.Ip, name, size, caller.UserAgent), ct);
+                return true;
+            }
+            case ChunkPath:
+            {
+                if (request.DeferredBody == null) throw new HttpError(400, "Missing body");
+                if (!request.Header("Content-Type").StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase)) throw new HttpError(415, "Expected application/octet-stream");
+                string id = request.Query.TryGetValue("id", out var qid) ? qid : "";
+                if (!request.Query.TryGetValue("offset", out var qo) || !long.TryParse(qo, out long offset) || offset < 0) throw new HttpError(400, "Bad offset");
+                if (id.Length is 0 or > 64) throw new HttpError(400, "Bad id");
+                // A 4 MB chunk over a slow mobile link takes a while.
+                timeout.CancelAfter(TimeSpan.FromMinutes(2));
+                byte[] data;
+                if (request.DeferredLength >= 0)
+                {
+                    data = new byte[request.DeferredLength];
+                    if (data.Length > 0) await request.DeferredBody.ReadExactAsync(data, 0, data.Length, ct);
+                }
+                else
+                {
+                    data = await ReadChunkedAsync(request.DeferredBody, MaxChunkBytes, ct);
+                }
+                timeout.CancelAfter(RequestTimeout);
+                await SendShareAsync(stream, await _host.UploadChunkAsync(caller.Ip, id, offset, data), ct);
+                return true;
+            }
+            case "/api/files/cancel":
+            {
+                using var body = ParseJsonBody(request);
+                await SendShareAsync(stream, _host.UploadCancel(caller.Ip, StringProperty(body.RootElement, "id")), ct);
+                return true;
+            }
+            case "/api/text":
+            {
+                using var body = ParseJsonBody(request);
+                await SendShareAsync(stream, _host.ReceiveText(caller.Ip, StringProperty(body.RootElement, "text"), caller.UserAgent), ct);
+                return true;
+            }
+            case "/api/clipboard":
+                if (isGet)
+                {
+                    await SendJsonAsync(stream, _host.GetClipboard(), ct);
+                }
+                else
+                {
+                    using var body = ParseJsonBody(request);
+                    await SendShareAsync(stream, _host.ClipboardFromPhone(caller.Ip, StringProperty(body.RootElement, "text")), ct);
+                }
+                return true;
+            case "/api/find":
+                if (isGet)
+                {
+                    await SendJsonAsync(stream, await _host.GetFindStatusAsync(), ct);
+                }
+                else
+                {
+                    using var body = ParseJsonBody(request);
+                    string action = StringProperty(body.RootElement, "action");
+                    if (action is not ("lock" or "message" or "ring" or "stop" or "dismiss")) throw new HttpError(400, "Unknown action");
+                    await SendShareAsync(stream, await _host.FindActionAsync(caller.Ip, action, StringProperty(body.RootElement, "text"), caller.Remote), ct);
+                }
+                return true;
+        }
+
+        if (request.Path.StartsWith("/dl/", StringComparison.Ordinal))
+        {
+            // Downloads are plain links (<a download>), so they carry the token as ?t= like the page assets.
+            RequireGet(isGet);
+            await ServeDownloadAsync(stream, request.Path["/dl/".Length..], timeout, head);
+            return true;
+        }
+        return false;
+    }
+
+    private static Task SendShareAsync(NetworkStream stream, ShareResult result, CancellationToken ct) =>
+        SendAsync(stream, result.Status, "application/json; charset=utf-8", JsonSerializer.SerializeToUtf8Bytes(result.Payload, Json), ct);
+
+    /// <summary>Streams a file the PC put up for the phone. The request timeout restarts for every block.</summary>
+    private async Task ServeDownloadAsync(NetworkStream stream, string id, CancellationTokenSource timeout, bool head)
+    {
+        if (id.Length is 0 or > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c))) throw new HttpError(404, "Not found");
+        var file = _host.GetOutboxFile(id) ?? throw new HttpError(404, "Not found");
+        FileStream fs;
+        try
+        {
+            fs = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, useAsync: true);
+        }
+        catch
+        {
+            throw new HttpError(410, "The file is no longer on the PC.");
+        }
+        await using (fs)
+        {
+            long length = fs.Length;
+            var headers = new List<(string, string)>
+            {
+                ("Content-Disposition", ContentDisposition(file.Name)),
+                ("Content-Security-Policy", "default-src 'none'; sandbox")
+            };
+            await SendHeadAsync(stream, 200, "application/octet-stream", length, headers, timeout.Token);
+            if (head) return;
+            byte[] block = new byte[64 * 1024];
+            long sent = 0;
+            while (sent < length)
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(60));
+                int read = await fs.ReadAsync(block.AsMemory(0, (int)Math.Min(block.Length, length - sent)), timeout.Token);
+                if (read == 0) break; // The file shrank: the phone sees a short download.
+                await stream.WriteAsync(block.AsMemory(0, read), timeout.Token);
+                sent += read;
+            }
+            await stream.FlushAsync(timeout.Token);
+            if (sent == length) _host.OutboxDownloaded(id);
+        }
+    }
+
+    /// <summary>attachment; filename="ascii fallback"; filename*=UTF-8''percent-encoded (RFC 6266).</summary>
+    internal static string ContentDisposition(string name)
+    {
+        var ascii = new StringBuilder();
+        foreach (char c in name) ascii.Append(c is >= ' ' and < (char)127 and not '"' and not '\\' and not ';' and not '%' ? c : '_');
+        var encoded = new StringBuilder();
+        foreach (byte b in Encoding.UTF8.GetBytes(name))
+        {
+            char c = (char)b;
+            if (char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~') encoded.Append(c);
+            else encoded.Append('%').Append(b.ToString("X2"));
+        }
+        return $"attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}";
     }
 
     private static string StringProperty(JsonElement root, string name) =>
@@ -996,10 +1260,18 @@ internal sealed class RemoteServer : IDisposable
     private static async Task SendAsync(NetworkStream stream, int status, string contentType, byte[] body, CancellationToken ct,
         IEnumerable<(string Name, string Value)>? extraHeaders = null, bool head = false)
     {
+        await SendHeadAsync(stream, status, contentType, body.Length, extraHeaders, ct);
+        if (!head && body.Length > 0) await stream.WriteAsync(body, ct);
+        await stream.FlushAsync(ct);
+    }
+
+    private static async Task SendHeadAsync(NetworkStream stream, int status, string contentType, long length,
+        IEnumerable<(string Name, string Value)>? extraHeaders, CancellationToken ct)
+    {
         var sb = new StringBuilder();
         sb.Append("HTTP/1.1 ").Append(status).Append(' ').Append(Reason(status)).Append("\r\n");
         sb.Append("Content-Type: ").Append(contentType).Append("\r\n");
-        sb.Append("Content-Length: ").Append(body.Length).Append("\r\n");
+        sb.Append("Content-Length: ").Append(length).Append("\r\n");
         sb.Append("Connection: close\r\n");
         sb.Append("X-Content-Type-Options: nosniff\r\n");
         sb.Append("Referrer-Policy: no-referrer\r\n");
@@ -1015,9 +1287,8 @@ internal sealed class RemoteServer : IDisposable
         }
         if (!cacheSet) sb.Append("Cache-Control: no-store\r\n");
         sb.Append("\r\n");
+        // Header values are ASCII (file names go through ContentDisposition).
         await stream.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString()), ct);
-        if (!head && body.Length > 0) await stream.WriteAsync(body, ct);
-        await stream.FlushAsync(ct);
     }
 
     private static string Reason(int status) => status switch
@@ -1029,6 +1300,8 @@ internal sealed class RemoteServer : IDisposable
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        409 => "Conflict",
+        410 => "Gone",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
         429 => "Too Many Requests",
@@ -1054,6 +1327,7 @@ internal sealed class RemoteServer : IDisposable
         {
             StopListener(ref _lan);
             StopListener(ref _tunnel);
+            StopListener(ref _tunnel6);
         }
         _heartbeat.Dispose();
         DropEventClients();

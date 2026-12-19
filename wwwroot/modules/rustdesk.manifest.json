@@ -1,0 +1,13 @@
+{
+  "view": {
+    "id": "rustdesk",
+    "title": "RustDesk",
+    "subtitle": "Remote desktop: control another PC or get help",
+    "icon": "arrows-left-right",
+    "order": 90,
+    "group": "apps"
+  },
+  "title": "RustDesk",
+  "icon": "arrows-left-right",
+  "description": "Open RustDesk, connect to a computer by ID, optional self-hosted server. Installs the official RustDesk build."
+}

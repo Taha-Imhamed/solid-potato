@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "games", "title": "Games", "subtitle": "Library, Game mode, free games, price watch and gaming tools", "icon": "gamepad-2", "order": 40 },
+  "title": "Games",
+  "icon": "gamepad-2",
+  "description": "Game library and Game mode, free games alerts (Epic, GamerPower), wishlist price drops (Steam, CheapShark), crosshair overlay, RTSS FPS limiter and keyboard-to-controller."
+}

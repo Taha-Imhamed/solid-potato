@@ -1,5 +1,6 @@
-/* Phone remote view: LAN server, access from anywhere (Cloudflare tunnel + PIN), QR codes, firewall,
-   button deck editor, power controls, Wake-on-LAN, connected phones.
+/* Phone remote view: LAN server, access from anywhere (Dev Tunnels or Cloudflare + PIN), QR codes, firewall,
+   button deck editor, power controls, Wake-on-LAN, send files and text, shared clipboard, Find my PC,
+   connected phones.
    Host module: Modules/Remote/RemoteModule*.cs. Phone page: wwwroot/remote/. */
 (() => {
   'use strict';
@@ -36,7 +37,13 @@
     'ethernet-port': '<path d="m15 20 3-3h2a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2l3 3z"/><path d="M6 8v1"/><path d="M10 8v1"/><path d="M14 8v1"/><path d="M18 8v1"/>',
     'house': '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     'folder-plus': '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'globe-lock': '<path d="M15.686 15A14.5 14.5 0 0 1 12 22a14.5 14.5 0 0 1 0-20 10 10 0 1 0 9.542 13"/><path d="M2 12h8.5"/><path d="M20 6V4a2 2 0 1 0-4 0v2"/><rect width="8" height="5" x="14" y="6" rx="1"/>',
+    'github': '<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/>',
+    'log-in': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    'user-round': '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    'mouse-pointer-click': '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
+    'scroll-text': '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>'
   });
 
   /* ============================================================
@@ -140,6 +147,8 @@
   let thisPc = null;
   let arp = null;
   let wakeEdit = null;
+  let share = null;
+  let showAllReceived = false;
 
   const legacyEmoji = { '🚀': 'rocket', '🎮': 'gamepad-2', '🎧': 'headphones', '🎙': 'mic', '🎙️': 'mic', '📸': 'camera', '🎥': 'video', '🌐': 'globe', '💬': 'message-circle', '🧩': 'box', '🔗': 'link', '🛠': 'wrench', '🛠️': 'wrench', '💡': 'lightbulb', '📁': 'folder', '🎵': 'music', '⭐': 'star' };
   const SWATCHES = ['', '#6c7bff', '#8f7bff', '#38bdf8', '#2bd4bd', '#3ddc97', '#f4b740', '#ff8a3d', '#f26b6b', '#ec4899', '#64748b'];
@@ -189,6 +198,7 @@
             <button type="button" data-pane="connect">${MK.icon('qr-code')}Connect</button>
             <button type="button" data-pane="deck">${MK.icon('layout-grid')}Button deck</button>
             <button type="button" data-pane="power">${MK.icon('power')}Power &amp; wake</button>
+            <button type="button" data-pane="share">${MK.icon('arrow-left-right')}Send &amp; share</button>
             <button type="button" data-pane="phones">${MK.icon('smartphone')}Phones</button>
           </div>
         </div>
@@ -243,7 +253,7 @@
           <div class="card-head">
             <div class="card-title">
               <span class="card-icon rm-cloud"><i data-icon="cloud"></i></span>
-              <div><h3>Access from anywhere</h3><p>Use the remote away from home through a Cloudflare quick tunnel, protected by a PIN.</p></div>
+              <div><h3>Access from anywhere</h3><p>Use the remote away from home through Microsoft Dev Tunnels or a Cloudflare quick tunnel, protected by a PIN.</p></div>
             </div>
             <label class="switch" title="Access from anywhere"><input id="remoteTunnel" type="checkbox" /><span class="slider"></span></label>
           </div>
@@ -305,6 +315,63 @@
         </section>
       </div>
 
+      <div class="remote-pane hidden" data-pane="share">
+        <div class="section rm-share-grid">
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><i data-icon="upload"></i></span>
+                <div><h3>Send to phone</h3><p>Files and text wait on the phone's Send tab for 24 hours. Files are read from where they are; nothing is copied.</p></div>
+              </div>
+            </div>
+            <div class="card-body stack">
+              <div class="rm-drop" id="rmDrop">
+                <span class="rm-drop-icon"><i data-icon="upload"></i></span>
+                <div><strong>Drop files here</strong><span>or pick them</span></div>
+                <button class="btn btn-ghost small" id="rmSharePick" type="button"><i data-icon="folder-open"></i>Choose files</button>
+              </div>
+              <div class="rm-send-text">
+                <textarea id="rmShareText" class="input" rows="2" maxlength="20000" placeholder="Text or a link for the phone" data-search="send text link to phone"></textarea>
+                <button class="btn btn-primary small" id="rmShareTextBtn" type="button"><i data-icon="arrow-up-right"></i>Send text</button>
+              </div>
+              <div id="rmOutbox"></div>
+            </div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><i data-icon="download"></i></span>
+                <div><h3>Received from phones</h3><p>Phones send files and text with their Send tab. Turn this off to hide the tab both ways.</p></div>
+              </div>
+              <label class="switch" title="Allow sending files and text"><input id="rmFilesEnabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="card-body stack" id="rmReceived"></div>
+          </section>
+        </div>
+        <div class="section rm-share-grid">
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><i data-icon="clipboard"></i></span>
+                <div><h3>Shared clipboard</h3><p>The phone shows text and links you copied recently, and can send its own clipboard to this PC.</p></div>
+              </div>
+              <label class="switch" title="Share the clipboard with phones"><input id="rmClipShare" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="card-body stack" id="rmClip"></div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="card-icon"><i data-icon="locate-fixed"></i></span>
+                <div><h3>Find my PC</h3><p>From the phone: see if the PC is on, lock it, show a message on the screen, or ring it.</p></div>
+              </div>
+              <label class="switch" title="Find my PC on the phone"><input id="rmFindEnabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="card-body stack" id="rmFind"></div>
+          </section>
+        </div>
+      </div>
+
       <div class="remote-pane hidden" data-pane="phones">
         <section class="section">
           <div class="section-head">
@@ -337,6 +404,7 @@
     el.querySelector('#rdSize').addEventListener('change', (e) => changeSize(e.target.value));
     el.querySelector('#rmPowerEnabled').addEventListener('change', (e) => MK.send('remote.setPowerEnabled', { on: e.target.checked }));
     el.querySelector('#rmThisPcRefresh').addEventListener('click', () => { thisPc = null; renderThisPc(); MK.send('remote.wakeQuery'); });
+    wireShare(el);
     showPane(pane);
     render();
   }
@@ -348,6 +416,7 @@
     root.querySelectorAll('.remote-pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== id));
     if (id === 'deck') renderDeck();
     if (id === 'power' && !thisPc) MK.send('remote.wakeQuery');
+    if (id === 'share') MK.send('remote.shareGet');
   }
 
   /* ============================================================
@@ -360,6 +429,13 @@
     const t = s.tunnel || {};
     root.querySelector('#remoteEnable').checked = s.enabled;
     root.querySelector('#remoteTunnel').checked = t.enabled;
+    const cardIcon = root.querySelector('.remote-anywhere .card-icon');
+    const wantIcon = t.provider === 'devtunnels' ? 'globe-lock' : 'cloud';
+    if (cardIcon && cardIcon.dataset.rmIcon !== wantIcon) {
+      cardIcon.innerHTML = MK.icon(wantIcon);
+      cardIcon.dataset.rmIcon = wantIcon;
+      cardIcon.classList.toggle('rm-cloud', wantIcon === 'cloud');
+    }
     const status = root.querySelector('#remoteStatus');
     const live = clients.filter((c) => c.live).length;
     const liveText = live === 0 ? 'No phone connected.' : live === 1 ? '1 phone connected.' : live + ' phones connected.';
@@ -398,14 +474,23 @@
     root.querySelector('#rdShowAll').checked = s.deckShowAll;
     renderPower();
     renderWake();
+    renderShare();
   }
 
   function tunnelStateText(t) {
+    const dev = t.provider === 'devtunnels';
+    const tool = dev ? 'the Dev Tunnels tool' : 'cloudflared';
     switch (t.state) {
-      case 'downloading': return `downloading cloudflared ${Math.round((t.progress || 0) * 100)}%`;
-      case 'verifying': return 'checking the cloudflared signature';
+      case 'downloading': return `downloading ${tool} ${Math.round((t.progress || 0) * 100)}%`;
+      case 'verifying': return `checking the ${dev ? 'Dev Tunnels tool' : 'cloudflared'} signature`;
+      case 'notdownloaded': return 'the Dev Tunnels tool is not downloaded';
+      case 'checking': return 'checking the Dev Tunnels sign-in';
+      case 'signedout': return 'waiting for the Dev Tunnels sign-in';
+      case 'preparing': return 'preparing your tunnel';
       case 'starting': return 'starting the tunnel';
-      case 'connecting': return t.host ? 'connecting to Cloudflare' : 'getting a link from Cloudflare';
+      case 'connecting':
+        if (dev) return 'connecting to Microsoft Dev Tunnels';
+        return t.host ? 'connecting to Cloudflare' : 'getting a link from Cloudflare';
       case 'running': return 'online';
       case 'restarting': return 'reconnecting';
       case 'error': return 'stopped after an error';
@@ -438,8 +523,11 @@
           </div>
           <p class="hint">Contains your private access code. Phones also need the PIN.</p>
         </div>
-        <div class="remote-note warn">${MK.icon('refresh-cw')}<div><strong>This link changes</strong><span>Cloudflare gives a new link each time the app or the tunnel restarts. Scan the QR code again after that.</span></div></div>`
-        : `<div class="rm-waiting">${t.state === 'error' ? MK.icon('circle-alert') : '<span class="spinner"></span>'}<div><strong>${esc(t.state === 'error' ? 'The tunnel is not running' : 'Preparing the internet link')}</strong><span>${esc(t.state === 'error' ? (t.error || 'See below.') : tunnelStateText(t).replace(/^./, (c) => c.toUpperCase()) + '…')}</span></div></div>`;
+        ${t.stable ? `
+        <div class="remote-note ok">${MK.icon('link')}<div><strong>This link stays the same</strong><span>Dev Tunnels keeps this address when the app or the PC restarts. Scan it once; you can add it to the phone's home screen.</span></div></div>
+        <div class="remote-note">${MK.icon('mouse-pointer-click')}<div><strong>The first time, tap Continue</strong><span>The first time, your phone shows a Microsoft page about dev tunnels: tap Continue. Then the remote asks for your PIN.</span></div></div>`
+        : `<div class="remote-note warn">${MK.icon('refresh-cw')}<div><strong>This link changes</strong><span>Cloudflare gives a new link each time the app or the tunnel restarts. Scan the QR code again after that.</span></div></div>`}`
+        : `<div class="rm-waiting">${t.state === 'error' ? MK.icon('circle-alert') : t.state === 'signedout' || t.state === 'notdownloaded' ? MK.icon('log-in') : '<span class="spinner"></span>'}<div><strong>${esc(t.state === 'error' ? 'The tunnel is not running' : t.state === 'signedout' ? 'Sign in to Dev Tunnels first' : t.state === 'notdownloaded' ? 'Download Dev Tunnels first' : 'Preparing the internet link')}</strong><span>${esc(t.state === 'error' ? (t.error || 'See below.') : t.state === 'signedout' ? 'Use the sign-in buttons under Access from anywhere. The link appears here afterwards.' : t.state === 'notdownloaded' ? 'Use the download button under Access from anywhere.' : tunnelStateText(t).replace(/^./, (c) => c.toUpperCase()) + '…')}</span>${t.stable && t.dev && t.dev.lastUrl ? `<span>Your link stays <span class="mono">${esc(t.dev.lastUrl.replace('https://', ''))}</span></span>` : ''}</div></div>`;
       const copy = side.querySelector('#remoteCopyTunnel');
       if (copy) copy.addEventListener('click', () => MK.send('remote.copy', { text: t.url }));
       return;
@@ -527,9 +615,12 @@
     const el = root.querySelector('#remoteAnywhere');
     if (el.contains(document.activeElement) && document.activeElement.id === 'rmPinInput') {
       // Don't wipe the PIN the user is typing; refresh the rest on the next update.
+      renderProvider();
+      renderDevAccount();
       renderTunnelStatus();
       return;
     }
+    const dev = t.provider === 'devtunnels';
     const pinBlock = t.pinSet && !pinEditing
       ? `<div class="rm-pin-set"><span class="badge ok">${MK.icon('lock-keyhole')}PIN set</span>
            <button class="btn btn-ghost small" id="rmPinChange" type="button">Change PIN</button>
@@ -544,14 +635,21 @@
     el.innerHTML = `
       <div class="rm-anywhere">
         <div class="stack">
+          <div class="field"><span>Connection</span><div id="rmProvider" class="stack rm-provider-wrap"></div></div>
           <div class="field"><span>PIN for phones outside your home</span>${pinBlock}</div>
-          <div id="rmTunnelStatus"></div>
+          <div id="rmDevAccount" class="stack"></div>
+          <div id="rmTunnelStatus" class="stack"></div>
           <label class="row rm-check"><span class="switch"><input id="rmNotify" type="checkbox" ${t.notify ? 'checked' : ''} /><span class="slider"></span></span><span>Notify me on this PC when a phone connects from outside</span></label>
         </div>
         <div class="rm-facts">
-          <div class="rm-fact">${MK.icon('refresh-cw')}<div><strong>The link changes</strong><span>Each time the app or the tunnel restarts, Cloudflare gives a new link. Scan the QR code again.</span></div></div>
+          ${dev ? `
+          <div class="rm-fact">${MK.icon('link')}<div><strong>The link stays the same</strong><span>Dev Tunnels keeps one address for this PC. Scan the QR code once; it keeps working after restarts.</span></div></div>
+          <div class="rm-fact">${MK.icon('mouse-pointer-click')}<div><strong>Microsoft's Continue page</strong><span>The first time, your phone shows a Microsoft page: tap Continue. It protects against phishing and appears once per phone browser.</span></div></div>
+          <div class="rm-fact">${MK.icon('user-round')}<div><strong>One-time sign-in</strong><span>Dev Tunnels needs a free GitHub or Microsoft account on this PC. Phones never sign in to it; they only need your PIN.</span></div></div>`
+          : `
+          <div class="rm-fact">${MK.icon('refresh-cw')}<div><strong>The link changes</strong><span>Each time the app or the tunnel restarts, Cloudflare gives a new link. Scan the QR code again.</span></div></div>`}
           <div class="rm-fact">${MK.icon('power')}<div><strong>Only while the PC is on</strong><span>Nothing works while the PC is off or asleep. The remote can't wake it.</span></div></div>
-          <div class="rm-fact">${MK.icon('shield-check')}<div><strong>How it is protected</strong><span>Private link code plus your PIN; then a sign-in that lasts 30 days unless you sign it out below. Wrong PINs lock out after 5 tries. Traffic is encrypted to Cloudflare, which relays it.</span></div></div>
+          <div class="rm-fact">${MK.icon('shield-check')}<div><strong>How it is protected</strong><span>Private link code plus your PIN; then a sign-in that lasts 30 days unless you sign it out below. Wrong PINs lock out after 5 tries. Traffic is encrypted to ${dev ? 'Microsoft' : 'Cloudflare'}, which relays it.</span></div></div>
         </div>
       </div>
       <div class="rm-sessions">
@@ -566,6 +664,8 @@
             <button class="btn btn-ghost small" data-revoke="${esc(x.id)}" type="button">Sign out</button>
           </div>`).join('')}</div>` : ''}
       </div>`;
+    renderProvider();
+    renderDevAccount();
     renderTunnelStatus();
     const save = el.querySelector('#rmPinSave');
     if (save) {
@@ -595,28 +695,188 @@
     el.querySelectorAll('[data-revoke]').forEach((b) => b.addEventListener('click', () => MK.send('remote.revokeSession', { id: b.dataset.revoke })));
   }
 
+  const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
+  const note = (kind, icon, title, body, extra = '') =>
+    `<div class="remote-note ${kind}">${MK.icon(icon)}<div class="rm-note-body"><strong>${title}</strong>${body ? `<span>${body}</span>` : ''}${extra}</div></div>`;
+
+  /** Which tunnel provider: Dev Tunnels or Cloudflare, plus the result of the port 7844 check. */
+  function renderProvider() {
+    const t = state.tunnel || {};
+    const el = q('#rmProvider');
+    if (!el) return;
+    const r = t.reach || {};
+    const dev = t.provider === 'devtunnels';
+    const blocked = r.state === 'blocked' || (t.cloudflareBlocked && !dev);
+    const checking = r.state === 'checking' || (r.state === 'unknown' && !t.providerDecided);
+    const opt = (id, icon, title, sub, badge) => `
+      <button type="button" class="rm-provider-opt ${t.provider === id ? 'active' : ''}" data-provider="${id}" role="radio" aria-checked="${t.provider === id}">
+        <span class="rm-provider-ic">${MK.icon(icon)}</span>
+        <span class="rm-provider-text"><strong>${title}${badge ? ` <em class="badge ${badge[0]}">${badge[1]}</em>` : ''}</strong><span>${sub}</span></span>
+        <span class="rm-provider-dot"></span>
+      </button>`;
+    let reach;
+    if (checking) {
+      reach = `<div class="status-line"><span class="spinner"></span><span>Checking whether this network lets Cloudflare through…</span></div>`;
+    } else if (blocked) {
+      reach = note('warn', 'triangle-alert', 'Cloudflare is blocked on this network — use Dev Tunnels',
+        esc((r.detail || 'cloudflared could not reach Cloudflare on port 7844.') + ' Dev Tunnels only needs the normal HTTPS port 443.'),
+        dev ? '' : `<div class="row rm-actions"><button class="btn btn-primary small" id="rmUseDev" type="button">${MK.icon('globe-lock')}Use Dev Tunnels</button></div>`);
+    } else if (r.state === 'open') {
+      reach = `<div class="status-line ok rm-reach-line">${MK.icon('circle-check')}<span>Cloudflare's tunnel port (7844) is reachable from this network.</span></div>`;
+    } else if (r.state === 'offline') {
+      reach = `<div class="status-line rm-reach-line">${MK.icon('circle-alert')}<span>${esc(r.detail || 'Could not check the network.')}</span></div>`;
+    } else {
+      reach = '';
+    }
+    el.innerHTML = `
+      <div class="rm-provider" role="radiogroup" aria-label="Connection">
+        ${opt('devtunnels', 'globe-lock', 'Microsoft Dev Tunnels', 'Works over HTTPS (port 443). One-time sign-in; the link stays the same.', blocked ? ['ok', 'Recommended'] : null)}
+        ${opt('cloudflare', 'cloud', 'Cloudflare quick tunnel', 'No account. Needs outbound port 7844; a new link on every start.', blocked ? ['warn', 'Blocked here'] : null)}
+      </div>
+      <div class="rm-reach">${reach}${checking ? '' : `<button class="btn btn-ghost small" id="rmReachAgain" type="button">${MK.icon('refresh-cw')}Check again</button>`}</div>`;
+    el.querySelectorAll('[data-provider]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.provider === t.provider && t.providerChosen) return;
+      MK.send('remote.setTunnelProvider', { provider: b.dataset.provider });
+    }));
+    const useDev = el.querySelector('#rmUseDev');
+    if (useDev) useDev.addEventListener('click', () => MK.send('remote.setTunnelProvider', { provider: 'devtunnels' }));
+    const again = el.querySelector('#rmReachAgain');
+    if (again) again.addEventListener('click', () => MK.send('remote.checkNetwork'));
+  }
+
+  /** Dev Tunnels tool + account: not downloaded, downloading, signed out, device code sign-in, signed in. */
+  function renderDevAccount() {
+    const t = state.tunnel || {};
+    const d = t.dev || {};
+    const el = q('#rmDevAccount');
+    if (!el) return;
+    if (t.provider !== 'devtunnels') {
+      el.innerHTML = '';
+      return;
+    }
+    const login = d.login || {};
+    const kind = login.kind === 'github' ? 'GitHub' : 'Microsoft';
+    const signInButtons = `
+      <div class="row rm-actions">
+        <button class="btn btn-primary small" data-login="github" type="button">${MK.icon('github')}Sign in with GitHub</button>
+        <button class="btn btn-ghost small" data-login="microsoft" type="button">${MK.icon('user-round')}Sign in with Microsoft</button>
+      </div>`;
+    let html;
+    if (t.enabled && (t.state === 'downloading' || t.state === 'verifying') && login.state !== 'waiting') {
+      html = ''; // The status below shows the download.
+    } else if (d.toolState === 'downloading' || d.toolState === 'verifying') {
+      const pct = Math.round((d.progress || 0) * 100);
+      html = note('', 'download', d.toolState === 'verifying' ? 'Checking the signature of the Dev Tunnels tool…' : `Downloading the Dev Tunnels tool from Microsoft… ${pct}%`, '',
+        `<div class="meter rm-meter"><span style="width:${d.toolState === 'verifying' ? 100 : pct}%"></span></div>`);
+    } else if (login.state === 'starting' || login.state === 'finishing') {
+      html = `<div class="rm-waiting"><span class="spinner"></span><div><strong>${login.state === 'starting' ? 'Starting the sign-in…' : 'Finishing the sign-in…'}</strong><span>${kind} account, with a device code.</span></div></div>`;
+      if (login.state === 'starting') html += `<div class="row rm-actions"><button class="btn btn-ghost small" id="rmDevCancel" type="button">${MK.icon('x')}Cancel</button></div>`;
+    } else if (login.state === 'waiting') {
+      html = `
+        <div class="rm-device">
+          <div class="rm-device-head">${MK.icon('log-in')}<div><strong>Sign in with your ${kind} account</strong><span>Open the sign-in page on this PC or any other device, enter this code and approve. This view updates by itself.</span></div></div>
+          <div class="rm-device-code">
+            <span class="mono" id="rmDevCode">${esc(login.code)}</span>
+            <button class="btn btn-ghost small" id="rmDevCopy" type="button">${MK.icon('copy')}Copy code</button>
+          </div>
+          <div class="rm-device-url mono">${esc(login.url)}</div>
+          <div class="row rm-actions">
+            <button class="btn btn-primary small" id="rmDevOpen" type="button">${MK.icon('external-link')}Open sign-in page</button>
+            <button class="btn btn-ghost small" id="rmDevCancel" type="button">${MK.icon('x')}Cancel</button>
+          </div>
+          <div class="status-line"><span class="spinner"></span><span>Waiting for you to finish signing in. The code is valid for about 15 minutes.</span></div>
+        </div>`;
+    } else if (!d.downloaded && t.enabled && t.state === 'notdownloaded' && !d.toolError) {
+      html = ''; // The status below offers the download.
+    } else if (!d.downloaded) {
+      html = note(d.toolError ? 'bad' : '', d.toolError ? 'circle-alert' : 'download', d.toolError ? 'The Dev Tunnels tool could not be downloaded' : 'Dev Tunnels tool not downloaded',
+        esc(d.toolError ? d.toolError + ' ' : '') + "Microsoft's devtunnel tool (about 23 MB) is downloaded from Microsoft when you sign in or turn this on. Its digital signature is checked before every start.",
+        signInButtons);
+    } else if (d.accountChecking && !d.loggedIn) {
+      html = `<div class="status-line"><span class="spinner"></span><span>Checking the Dev Tunnels sign-in…</span></div>`;
+    } else if (!d.accountChecked) {
+      // The check could not run (see the status below): offer to retry instead of spinning.
+      html = `<div class="row rm-actions"><span class="status-line">${MK.icon('circle-alert')}<span>The Dev Tunnels sign-in could not be checked.</span></span>
+        <button class="btn btn-ghost small" id="rmDevRecheck" type="button">${MK.icon('refresh-cw')}Check again</button></div>`;
+    } else if (!d.loggedIn) {
+      html = login.state === 'error'
+        ? note('bad', 'circle-alert', 'The sign-in did not finish', esc(login.error || 'Try again.'), signInButtons)
+        : note('', 'log-in', 'Sign in to Dev Tunnels once', 'Dev Tunnels needs a free GitHub or Microsoft account. You sign in with a short code; this PC remembers it.', signInButtons);
+    } else {
+      html = `
+        <div class="rm-account">
+          <span class="rm-account-ic">${MK.icon('user-round')}</span>
+          <div class="rm-account-main"><strong>Signed in to Dev Tunnels${d.account ? ' as ' + esc(d.account) : ''}</strong>
+            <span>${d.accountProvider ? esc(d.accountProvider) + ' account' : 'Account'}${d.tunnelId ? ` · tunnel <span class="mono">${esc(d.tunnelId)}</span>` : ' · the tunnel is created when you turn this on'}</span></div>
+          <div class="row rm-account-actions">
+            <button class="btn btn-ghost small" id="rmDevLogout" type="button" ${d.operation ? 'disabled' : ''}>${MK.icon('log-out')}${d.operation === 'signingout' ? 'Signing out…' : 'Sign out'}</button>
+            ${d.tunnelId ? `<button class="btn btn-ghost small btn-danger" id="rmDevDelete" type="button" ${t.enabled || d.operation ? 'disabled' : ''} title="${t.enabled ? 'Turn off access from anywhere first' : 'Delete the tunnel at Microsoft'}">${MK.icon('trash')}${d.operation === 'deleting' ? 'Deleting…' : 'Delete tunnel'}</button>` : ''}
+            ${d.tunnelId && t.enabled ? '<span class="rm-account-hint">Turn off access from anywhere to delete the tunnel.</span>' : ''}
+          </div>
+        </div>`;
+    }
+    el.innerHTML = html;
+    el.querySelectorAll('[data-login]').forEach((b) => b.addEventListener('click', () => MK.send('remote.devLogin', { github: b.dataset.login === 'github' })));
+    const on = (id, fn) => { const b = el.querySelector(id); if (b) b.addEventListener('click', fn); };
+    on('#rmDevCancel', () => MK.send('remote.devLoginCancel'));
+    on('#rmDevRecheck', () => MK.send('remote.devRefreshAccount'));
+    on('#rmDevOpen', () => MK.send('remote.devOpenLogin'));
+    on('#rmDevCopy', () => MK.send('remote.devCopyCode'));
+    on('#rmDevLogout', () => {
+      if (confirm('Sign out of Dev Tunnels on this PC? Access from anywhere stops until you sign in again. Your tunnel and its link are kept.')) MK.send('remote.devLogout');
+    });
+    on('#rmDevDelete', () => {
+      if (confirm(`Delete the tunnel ${d.tunnelId}? Its link stops working. Turning access from anywhere on again creates a new link, and phones need to scan the new QR code.`)) MK.send('remote.devDeleteTunnel');
+    });
+  }
+
+  function logTail(t) {
+    const lines = t.logTail || [];
+    if (!lines.length) return '';
+    return `<div class="rm-log"><div class="rm-log-head">${MK.icon('scroll-text')}<span>Last lines of remote-tunnel.log</span></div><pre>${esc(lines.join('\n'))}</pre></div>`;
+  }
+
   function renderTunnelStatus() {
     const t = state.tunnel || {};
     const el = root.querySelector('#rmTunnelStatus');
     if (!el) return;
+    const dev = t.provider === 'devtunnels';
+    const service = dev ? 'Dev Tunnels' : 'Cloudflare';
+    const toolName = dev ? 'devtunnel' : 'cloudflared';
     let html = '';
     if (!t.enabled) {
-      html = `<div class="remote-note">${MK.icon('cloud')}<div><strong>Off</strong><span>${t.pinSet ? 'Turn on the switch above.' : 'Set a PIN, then turn on the switch above.'} The first time, Cloudflare's cloudflared tool (about 60 MB) is downloaded from its official GitHub release and its digital signature is checked.</span></div></div>`;
-      if (t.downloaded) html += `<button class="btn btn-ghost small btn-danger" id="rmRemoveTool" type="button">${MK.icon('trash')}Remove downloaded cloudflared</button>`;
+      html = note('', dev ? 'globe-lock' : 'cloud', 'Off', (t.pinSet ? 'Turn on the switch above.' : 'Set a PIN, then turn on the switch above.') + (dev
+        ? ' Your phone link stays the same each time you turn this on.'
+        : " The first time, Cloudflare's cloudflared tool (about 60 MB) is downloaded from its official GitHub release and its digital signature is checked."));
+      const removes = [];
+      if (t.cloudflareDownloaded) removes.push(`<button class="btn btn-ghost small btn-danger" data-remove="cloudflare" type="button">${MK.icon('trash')}Remove downloaded cloudflared</button>`);
+      if (t.dev && t.dev.downloaded) removes.push(`<button class="btn btn-ghost small btn-danger" data-remove="devtunnels" type="button">${MK.icon('trash')}Remove downloaded devtunnel</button>`);
+      if (removes.length) html += `<div class="row rm-actions">${removes.join('')}</div>`;
+    } else if (t.state === 'notdownloaded') {
+      html = note('warn', 'download', 'The Dev Tunnels tool is not downloaded',
+        "Download Microsoft's devtunnel tool (about 23 MB) to continue. Its digital signature is checked before it runs.",
+        `<div class="row rm-actions"><button class="btn btn-primary small" id="rmDevGet" type="button">${MK.icon('download')}Download Dev Tunnels</button></div>`);
+    } else if (t.state === 'signedout') {
+      html = note('', 'log-in', 'Waiting for the Dev Tunnels sign-in', 'Sign in above. The tunnel starts by itself afterwards.');
     } else if (t.state === 'connecting' && t.host && t.error) {
-      html = `<div class="remote-note warn">${MK.icon('triangle-alert')}<div><strong>Waiting for Cloudflare: <span class="mono">${esc(t.host.replace('https://', ''))}</span></strong><span>${esc(t.error)} Details: remote-tunnel.log in the app's data folder.</span></div></div>`;
+      html = note('warn', 'triangle-alert', `Waiting for ${service}: <span class="mono">${esc(t.host.replace('https://', ''))}</span>`, esc(t.error) + " Details: remote-tunnel.log in the app's data folder.", logTail(t));
     } else if (t.state === 'running' || (t.state === 'connecting' && t.host)) {
-      html = `<div class="remote-note ok">${MK.icon('circle-check')}<div><strong>${t.state === 'running' ? 'Online' : 'Connecting…'}: <span class="mono">${esc(t.host.replace('https://', ''))}</span></strong><span>${t.signer ? 'cloudflared ' + esc(t.version) + ', signature verified (' + esc(signerName(t.signer)) + ').' : ''}</span></div></div>`;
+      html = note('ok', 'circle-check', `${t.state === 'running' ? 'Online' : 'Connecting…'}: <span class="mono">${esc(t.host.replace('https://', ''))}</span>`,
+        (t.signer ? `${toolName} ${esc(t.version)}, signature verified (${esc(signerName(t.signer))}).` : '') + (dev ? ' This link stays the same.' : ''));
     } else if (t.state === 'error') {
-      html = `<div class="remote-note bad">${MK.icon('circle-alert')}<div><strong>The tunnel stopped</strong><span>${esc(t.error || 'Unknown error.')} Details: remote-tunnel.log in the app's data folder.</span></div></div>`;
+      html = note('bad', 'circle-alert', 'The tunnel stopped', esc(t.error || 'Unknown error.') + " Turn the switch off and on to try again. Details: remote-tunnel.log in the app's data folder.", logTail(t));
     } else {
       const pct = Math.round((t.progress || 0) * 100);
-      html = `<div class="remote-note">${MK.icon(t.state === 'downloading' ? 'download' : 'cloud')}<div style="flex:1;min-width:0"><strong>${esc(tunnelStateText(t).replace(/^./, (c) => c.toUpperCase()))}…</strong>
-        ${t.state === 'downloading' ? `<div class="meter rm-meter"><span style="width:${pct}%"></span></div>` : `<span>${t.state === 'restarting' && t.error ? esc(t.error) : 'This takes a few seconds.'}</span>`}</div></div>`;
+      const body = t.state === 'downloading'
+        ? `<div class="meter rm-meter"><span style="width:${pct}%"></span></div>`
+        : `<span>${t.state === 'restarting' && t.error ? esc(t.error) : 'This takes a few seconds.'}</span>` + (t.state === 'restarting' ? logTail(t) : '');
+      html = `<div class="remote-note">${MK.icon(t.state === 'downloading' ? 'download' : dev ? 'globe-lock' : 'cloud')}<div class="rm-note-body"><strong>${esc(cap(tunnelStateText(t)))}…</strong>${body}</div></div>`;
     }
     el.innerHTML = html;
-    const remove = el.querySelector('#rmRemoveTool');
-    if (remove) remove.addEventListener('click', () => MK.send('remote.removeTunnelTool'));
+    el.querySelectorAll('.rm-log pre').forEach((pre) => { pre.scrollTop = pre.scrollHeight; });
+    el.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => MK.send('remote.removeTunnelTool', { provider: b.dataset.remove })));
+    const get = el.querySelector('#rmDevGet');
+    if (get) get.addEventListener('click', () => { get.disabled = true; MK.send('remote.setTunnel', { enabled: true }); });
   }
 
   function signerName(subject) {
@@ -1417,6 +1677,251 @@
   }
 
   /* ============================================================
+     Send & share pane: files and text both ways, shared clipboard, Find my PC
+     ============================================================ */
+
+  function fmtBytes(n) {
+    if (n >= 1073741824) return (n / 1073741824).toFixed(n % 1073741824 === 0 ? 0 : 1) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' bytes';
+  }
+
+  function fmtLeft(iso) {
+    const s = (new Date(iso).getTime() - Date.now()) / 1000;
+    if (s <= 0) return 'expired';
+    if (s < 3600) return 'expires in ' + Math.max(1, Math.floor(s / 60)) + ' min';
+    return 'expires in ' + Math.floor(s / 3600) + ' h';
+  }
+
+  function wireShare(el) {
+    const drop = el.querySelector('#rmDrop');
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+    ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { stop(e); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { stop(e); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', (e) => {
+      const list = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      if (!list.length) return;
+      // File objects carry their real paths to the host only through postMessageWithAdditionalObjects.
+      const bridge = window.chrome && window.chrome.webview;
+      if (bridge && typeof bridge.postMessageWithAdditionalObjects === 'function') {
+        bridge.postMessageWithAdditionalObjects({ type: 'remote.outboxDrop', payload: {} }, list);
+      } else {
+        MK.toast('Drag and drop needs a newer WebView2 runtime. Use Choose files.', 'error');
+      }
+    });
+    el.querySelector('#rmSharePick').addEventListener('click', () => MK.send('remote.sharePick'));
+    const text = el.querySelector('#rmShareText');
+    const sendText = () => {
+      const value = text.value.trim();
+      if (!value) { MK.toast('Type a text or link first.', 'error'); text.focus(); return; }
+      MK.send('remote.shareText', { text: value });
+      text.value = '';
+    };
+    el.querySelector('#rmShareTextBtn').addEventListener('click', sendText);
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendText(); } });
+    el.querySelector('#rmFilesEnabled').addEventListener('change', (e) => MK.send('remote.setShare', { key: 'files', on: e.target.checked }));
+    el.querySelector('#rmClipShare').addEventListener('change', (e) => MK.send('remote.setShare', { key: 'clipboard', on: e.target.checked }));
+    el.querySelector('#rmFindEnabled').addEventListener('change', (e) => MK.send('remote.setShare', { key: 'find', on: e.target.checked }));
+  }
+
+  function renderShare() {
+    if (!root || !share) return;
+    root.querySelector('#rmFilesEnabled').checked = share.files;
+    root.querySelector('#rmClipShare').checked = share.clipboard.enabled;
+    root.querySelector('#rmFindEnabled').checked = share.find.enabled;
+    renderOutbox();
+    renderReceived();
+    renderClipShare();
+    renderFindPc();
+  }
+
+  function phoneReach() {
+    const t = (state && state.tunnel) || {};
+    if (!state || (!state.running && !t.enabled)) return `<div class="remote-note">${MK.icon('info')}<div><strong>The phone remote is off</strong><span>Turn it on (Connect tab) so phones can reach these items.</span></div></div>`;
+    return '';
+  }
+
+  function renderOutbox() {
+    const el = root.querySelector('#rmOutbox');
+    const items = share.outbox || [];
+    if (!share.files) {
+      el.innerHTML = `<div class="remote-note">${MK.icon('ban')}<div><strong>Sending is turned off</strong><span>Turn on Received from phones to use the Send tab on the phone in both directions.</span></div></div>`;
+      return;
+    }
+    el.innerHTML = `
+      ${phoneReach()}
+      <div class="list">${items.length ? items.map((it) => `
+        <div class="list-row">
+          <span class="list-icon">${MK.icon(it.kind === 'file' ? 'file' : it.kind === 'link' ? 'link' : 'file-text')}</span>
+          <div class="list-main"><strong class="rm-clamp" title="${esc(it.kind === 'file' ? it.path : it.text)}">${esc(it.kind === 'file' ? it.name : it.text)}</strong>
+            <span>${it.kind === 'file' ? fmtBytes(it.size) : it.kind === 'link' ? 'Link' : 'Text'} · ${fmtLeft(it.expires)}${it.downloads ? ` · saved ${it.downloads === 1 ? 'once' : it.downloads + ' times'}` : ''}</span></div>
+          <button class="btn btn-ghost small icon-only btn-danger" data-out-del="${esc(it.id)}" type="button" title="Remove">${MK.icon('x')}</button>
+        </div>`).join('') : '<div class="list-empty">Nothing waiting for the phone.</div>'}</div>
+      ${items.length > 1 ? `<div class="row"><button class="btn btn-ghost small" id="rmOutClear" type="button">${MK.icon('trash')}Remove all</button></div>` : ''}`;
+    el.querySelectorAll('[data-out-del]').forEach((b) => b.addEventListener('click', () => MK.send('remote.shareRemove', { id: b.dataset.outDel })));
+    const clear = el.querySelector('#rmOutClear');
+    if (clear) clear.addEventListener('click', () => MK.send('remote.shareClear'));
+  }
+
+  function renderReceived() {
+    const el = root.querySelector('#rmReceived');
+    if (el.contains(document.activeElement) && document.activeElement.matches('select')) return;
+    const allReceived = share.received || [];
+    const received = showAllReceived ? allReceived : allReceived.slice(0, 6);
+    const uploads = share.uploads || [];
+    el.innerHTML = `
+      <div class="field"><span>Save files in</span>
+        <div class="rm-folder">
+          <span class="mono rm-folder-path" title="${esc(share.folder)}">${esc(share.folder)}</span>
+          <button class="btn btn-ghost small" id="rmFolderOpen" type="button">${MK.icon('folder-open')}Open folder</button>
+          <button class="btn btn-ghost small" id="rmFolderPick" type="button">Change</button>
+          ${share.folderIsDefault ? '' : '<button class="btn btn-ghost small" id="rmFolderReset" type="button">Default</button>'}
+        </div>
+      </div>
+      <label class="field"><span>Largest file a phone can send</span>
+        <select id="rmMaxSize" class="select rm-max">${(share.caps || []).map((mb) => `<option value="${mb}" ${mb === share.maxMb ? 'selected' : ''}>${mb >= 1024 ? (mb / 1024) + ' GB' : mb + ' MB'}</option>`).join('')}</select>
+      </label>
+      ${uploads.length ? `<div class="list">${uploads.map((u) => {
+        const pct = u.size ? Math.round((u.received / u.size) * 100) : 100;
+        return `
+        <div class="list-row">
+          <span class="list-icon">${MK.icon('upload')}</span>
+          <div class="list-main"><strong>${esc(u.name)}</strong><span>${esc(u.device)} · ${fmtBytes(u.received)} of ${fmtBytes(u.size)}</span><div class="meter rm-meter"><span style="width:${pct}%"></span></div></div>
+        </div>`;
+      }).join('')}</div>` : ''}
+      <div class="list">${received.length ? received.map((r) => `
+        <div class="list-row">
+          <span class="list-icon">${MK.icon(r.kind === 'file' ? 'file' : r.kind === 'link' ? 'link' : 'message-square')}</span>
+          <div class="list-main"><strong class="rm-clamp">${esc(r.kind === 'file' ? r.name : r.text)}</strong><span>${r.kind === 'file' ? fmtBytes(r.size) + ' · ' : ''}${esc(r.device)} · ${esc(ago(r.time))}</span></div>
+          ${r.kind === 'link' ? `<button class="btn btn-ghost small" data-rcv-open="${esc(r.id)}" type="button">${MK.icon('external-link')}Open</button>` : ''}
+          ${r.kind !== 'file' ? `<button class="btn btn-ghost small" data-rcv-copy="${esc(r.id)}" type="button">${MK.icon('copy')}Copy</button>` : ''}
+        </div>`).join('') : `<div class="list-empty">${share.files ? 'Nothing received yet. On the phone, open the Send tab.' : 'Turned off: the phone has no Send tab.'}</div>`}</div>
+      ${received.length ? `<div class="row">${allReceived.length > received.length ? `<button class="btn btn-ghost small" id="rmRcvMore" type="button">${MK.icon('chevron-down')}Show all ${allReceived.length}</button>` : ''}<button class="btn btn-ghost small" id="rmRcvClear" type="button">${MK.icon('trash')}Clear list</button><span class="hint">Kept until the app closes; files stay in the folder.</span></div>` : ''}
+      <p class="hint rm-hint-icon">${MK.icon('shield-check')}<span>Phones need the private link, and the PIN from outside. File names are cleaned, and files get the "downloaded from the internet" mark, so Windows checks them like any download.</span></p>`;
+    el.querySelector('#rmFolderOpen').addEventListener('click', () => MK.send('remote.receivedFolder'));
+    el.querySelector('#rmFolderPick').addEventListener('click', () => MK.send('remote.pickReceiveFolder'));
+    const reset = el.querySelector('#rmFolderReset');
+    if (reset) reset.addEventListener('click', () => MK.send('remote.resetReceiveFolder'));
+    el.querySelector('#rmMaxSize').addEventListener('change', (e) => MK.send('remote.setShare', { key: 'maxMb', value: Number(e.target.value) }));
+    el.querySelectorAll('[data-rcv-copy]').forEach((b) => b.addEventListener('click', () => MK.send('remote.receivedCopy', { id: b.dataset.rcvCopy })));
+    el.querySelectorAll('[data-rcv-open]').forEach((b) => b.addEventListener('click', () => MK.send('remote.receivedOpen', { id: b.dataset.rcvOpen })));
+    const clear = el.querySelector('#rmRcvClear');
+    if (clear) clear.addEventListener('click', () => MK.send('remote.receivedClear'));
+    const more = el.querySelector('#rmRcvMore');
+    if (more) more.addEventListener('click', () => { showAllReceived = true; renderReceived(); });
+  }
+
+  function renderClipShare() {
+    const el = root.querySelector('#rmClip');
+    const c = share.clipboard;
+    let status;
+    if (!c.enabled) {
+      status = `<div class="remote-note">${MK.icon('ban')}<div><strong>Off: nothing from your clipboard leaves this PC</strong><span>Turn it on to see recent text and links on the phone's Clipboard tab.</span></div></div>`;
+    } else if (!c.available) {
+      status = `<div class="remote-note warn">${MK.icon('triangle-alert')}<div><strong>Turn on the Clipboard tab</strong><span>Clipboard sharing uses the clipboard history. Turn the Clipboard tab on in Settings, Performance.</span></div><button class="btn btn-ghost small" id="rmClipOpen" type="button">Open Clipboard</button></div>`;
+    } else {
+      status = `<div class="remote-note ok">${MK.icon('circle-check')}<div><strong>On: phones see your last 20 copied texts and links</strong><span>Also through the internet link, after the PIN. Tap an item on the phone to copy it there.</span></div></div>`;
+    }
+    el.innerHTML = `
+      ${status}
+      <div class="rm-facts compact">
+        <div class="rm-fact">${MK.icon('file-text')}<div><strong>Text and links only</strong><span>Never images or files. Entries the clipboard history skips, such as password managers, are never shared.</span></div></div>
+        <div class="rm-fact">${MK.icon('smartphone')}<div><strong>Send my clipboard to PC</strong><span>Puts the phone's clipboard text on this PC's clipboard.</span></div></div>
+      </div>`;
+    const open = el.querySelector('#rmClipOpen');
+    if (open) open.addEventListener('click', () => (MK.openView ? MK.openView('clipboard') : MK.showView('clipboard')));
+  }
+
+  function renderFindPc() {
+    const el = root.querySelector('#rmFind');
+    const f = share.find;
+    el.innerHTML = `
+      ${f.enabled
+        ? `<div class="remote-note ok">${MK.icon('circle-check')}<div><strong>On: the phone has a Find PC tab</strong><span>Online status, uptime, battery, locked or not, who is signed in and the network name.</span></div></div>`
+        : `<div class="remote-note">${MK.icon('ban')}<div><strong>Off: the phone has no Find PC tab</strong><span>Turn it on to ring, lock or message this PC from the phone.</span></div></div>`}
+      ${f.ringing ? `<div class="remote-note warn">${MK.icon('bell-ring')}<div><strong>Ringing now</strong><span>Requested from a phone.</span></div><button class="btn btn-primary small" id="rmFindStop" type="button">Stop</button></div>` : ''}
+      ${f.message ? `<div class="remote-note warn">${MK.icon('message-square')}<div><strong>A message from a phone is on the screen</strong><span>Dismiss it on the screen or here.</span></div><button class="btn btn-ghost small" id="rmFindDismiss" type="button">Dismiss</button></div>` : ''}
+      <div class="rm-facts compact">
+        <div class="rm-fact">${MK.icon('bell-ring')}<div><strong>Ring</strong><span>A loud sound for ${f.ringSeconds} seconds, even when muted. The volume and mute are put back afterwards.</span></div></div>
+        <div class="rm-fact">${MK.icon('lock')}<div><strong>Lock</strong><span>Goes to the Windows lock screen. Works even when power controls are off.</span></div></div>
+        <div class="rm-fact">${MK.icon('monitor')}<div><strong>Message on screen</strong><span>Covers the screen until someone dismisses it on the PC.</span></div></div>
+      </div>
+      ${f.dryRun ? `<div class="rm-test"><span class="badge warn">${MK.icon('info')}Test copy: dry run</span><span class="hint">Ring and lock are logged (remote-find.log, remote-power.log) instead of running.</span></div>` : ''}`;
+    const stopBtn = el.querySelector('#rmFindStop');
+    if (stopBtn) stopBtn.addEventListener('click', () => MK.send('remote.findStop'));
+    const dismiss = el.querySelector('#rmFindDismiss');
+    if (dismiss) dismiss.addEventListener('click', () => MK.send('remote.findDismiss'));
+  }
+
+  /* ---------- "Received" cards (anywhere in the app) ---------- */
+
+  function inboxHost() {
+    let host = document.getElementById('rmInbox');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'rmInbox';
+      host.className = 'rm-inbox';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+
+  function showReceived(r) {
+    if (!r || !r.id) return;
+    const host = inboxHost();
+    const card = document.createElement('div');
+    card.className = 'rm-inbox-card';
+    const title = r.kind === 'file' ? 'File from your phone' : r.kind === 'link' ? 'Link from your phone' : 'Text from your phone';
+    card.innerHTML = `
+      <span class="rm-inbox-icon">${MK.icon(r.kind === 'file' ? 'file' : r.kind === 'link' ? 'link' : 'message-square')}</span>
+      <div class="rm-inbox-main">
+        <strong>${title}</strong>
+        <span class="rm-inbox-body">${esc(r.kind === 'file' ? r.name + ' · ' + fmtBytes(r.size) : r.text)}</span>
+        <span class="rm-inbox-from">${esc(r.device)}</span>
+        <div class="row">
+          ${r.kind === 'file' ? `<button class="btn btn-primary small" data-act="folder" type="button">${MK.icon('folder-open')}Open folder</button>` : ''}
+          ${r.kind === 'link' ? `<button class="btn btn-primary small" data-act="open" type="button">${MK.icon('external-link')}Open</button>` : ''}
+          ${r.kind !== 'file' ? `<button class="btn ${r.kind === 'link' ? 'btn-ghost' : 'btn-primary'} small" data-act="copy" type="button">${MK.icon('copy')}Copy</button>` : ''}
+        </div>
+      </div>
+      <button class="icon-btn ghost rm-inbox-close" type="button" aria-label="Close">${MK.icon('x')}</button>`;
+    let timer = null;
+    const close = () => { clearTimeout(timer); card.classList.add('leaving'); setTimeout(() => card.remove(), 180); };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(close, 15000); };
+    card.addEventListener('mouseenter', () => clearTimeout(timer));
+    card.addEventListener('mouseleave', arm);
+    card.querySelector('.rm-inbox-close').addEventListener('click', close);
+    card.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      if (act === 'folder') MK.send('remote.receivedFolder');
+      else if (act === 'open') MK.send('remote.receivedOpen', { id: r.id });
+      else MK.send('remote.receivedCopy', { id: r.id });
+      close();
+    }));
+    host.prepend(card);
+    while (host.children.length > 3) host.lastElementChild.remove();
+    arm();
+  }
+
+  function openSharePane() {
+    pane = 'share';
+    const opened = MK.openView ? MK.openView('remote') : Promise.resolve(MK.showView('remote'));
+    Promise.resolve(opened).then(() => showPane('share'));
+  }
+
+  if (typeof MK.registerSearch === 'function') {
+    MK.registerSearch([
+      { id: 'remote.sendToPhone', title: 'Send files to phone', subtitle: 'Phone remote', keywords: 'share transfer text link upload download', icon: 'upload', section: 'Phone remote', command: true, run: openSharePane },
+      { id: 'remote.receivedFolder', title: 'Open files received from phone', subtitle: 'Phone remote', keywords: 'downloads multikey received folder', icon: 'folder-open', section: 'Phone remote', command: true, run: () => MK.send('remote.receivedFolder') },
+      { id: 'remote.clipboardShare', title: 'Shared clipboard with phone', subtitle: 'Phone remote', keywords: 'copy paste sync', icon: 'clipboard', section: 'Phone remote', run: openSharePane },
+      { id: 'remote.findMyPc', title: 'Find my PC', subtitle: 'Phone remote', keywords: 'ring lock message lost', icon: 'locate-fixed', section: 'Phone remote', run: openSharePane }
+    ]);
+  }
+
+  /* ============================================================
      Wiring
      ============================================================ */
 
@@ -1465,6 +1970,8 @@
   });
   MK.on('remote.arp', (list) => { arp = Array.isArray(list) ? list : []; renderArp(); });
   MK.on('remote.thisPc', (p) => { thisPc = p; renderThisPc(); });
+  MK.on('remote.share', (p) => { share = p; renderShare(); });
+  MK.on('remote.received', showReceived);
   MK.on('state', () => { renderFilter(); if (pane === 'deck' && !document.activeElement.closest('#rdInspector')) renderDeck(); });
   MK.send('remote.get');
 })();

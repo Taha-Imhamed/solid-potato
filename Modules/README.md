@@ -105,3 +105,107 @@ Several modules are developed at once and the user's real app may be running. Do
    **Never run a build without `MKD_DATA_DIR`**: it would share the user's real config.
 4. **Look at the page:** also set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<your port>`. Then drive the page with the Chrome DevTools protocol. The helper `tools/cdp.mjs` works like this: `node cdp.mjs <port> <out.png|-> "<js expr>" [waitMs]`. It evaluates the expression (no top-level await) and optionally saves a screenshot.
 5. **Stop it:** kill only **your own** process id when done.
+
+## Command palette, lazy loading and performance
+
+### Lazy loading (page side)
+
+With **Settings > Performance > Load tabs only when opened** on (the default), a module's `wwwroot/modules/<id>*.js|css` files load the first time its tab opens, not at start. Scripts named `<id>.<part>.js` (for example `audioplus.voice.js`) belong to module `<id>` and load with it, in name order.
+
+Before the script loads, the sidebar shows the tab from a **manifest**. The built-in table is `MODULE_MANIFEST` in `wwwroot/app.js`. A module can ship its own `wwwroot/modules/<id>.manifest.json`, which takes precedence:
+
+```json
+{
+  "eager": false,
+  "view": { "id": "network", "title": "Network", "subtitle": "...", "icon": "wifi", "order": 70, "group": "apps" },
+  "views": ["audio"],
+  "title": "Network",
+  "description": "Speed test, ping monitor ...",
+  "icon": "wifi"
+}
+```
+
+- `eager: true` loads the module at start, right after the first paint. Use it when the module adds a sidebar widget (`addSidebarWidget`), a section to an always-present view (`addSection`), or must run code before its tab opens. Today devices, media and system are eager because of their sidebar widgets.
+- `view` is the placeholder tab. Your `registerView` call later fills it in, with your own title, icon and badge.
+- `views` lists other views whose first opening loads the module. For example, audioplus loads when **Audio** opens.
+- A module with no manifest entry (no `view` and no `views`) loads at start, as before. New modules keep working without any change.
+- To make most of a module lazy, split it: put the widget or always-needed part in an eager module and keep the tab in a lazy one.
+
+What keeps lazy modules working:
+
+- **Actions:** every action you register is cached per module, keyed by the `<id>.` prefix of its type. On the next start, cached actions are listed (shortcut editor, command palette, phone deck) before your script loads. When it loads, your real registrations replace them. A module with no cache yet (first run, or a new app version) loads once in the background at idle to build its cache.
+- **Host messages:** `"<id>.*"` messages that arrive before your script loads are buffered, last one per type. They are replayed to the listeners your script adds while loading. Sending `"<id>.get"` at load still works and is still recommended.
+- `MK.loadModule(id)` loads a module now. `MK.openView(id)` opens a tab and resolves with its element once its script has run. `MK.listModules()` lists the page-side state.
+
+### Turning modules off (host side)
+
+In **Settings > Performance** each module has an On/Off switch, separate from hiding its tab. The setting is `app.disabledModules` in `config.json`.
+
+- A turned-off module is **not started**: `Start` is never called. Its page script does not load, and its tab shows a "Turn on" panel.
+- Turning a module on starts a new instance at once and calls `OnPageReady`. Turning it off calls `Dispose` at once. After that, `ModuleContext.RegisterAction` handlers return "turned off" instead of running, so make `Dispose` complete.
+- `app` cannot be turned off. Interception and the basic audio features are not modules, and they always run.
+- Hidden tabs keep running their background features unless they are turned off.
+
+### Window visibility: `ModuleContext.WindowVisibleChanged`
+
+```csharp
+ctx.WindowVisibleChanged += visible =>
+{
+    // UI thread. Also raised when the user changes "Pause background work when the window is hidden".
+    _timer.Interval = ctx.ShouldThrottle ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(2);
+};
+```
+
+- `IsWindowVisible` is true when the window is shown and not minimized.
+- `PauseBackgroundWhenHidden` is the user's option.
+- `ShouldThrottle` is true when the option is on and the window is hidden.
+- Never slow down macro-key actions, alerts the user asked for, or audio routing.
+- On the page side, use `document.hidden` and `visibilitychange`.
+
+`ModuleContext.AddTrayMenuItem(text, onClick)` adds a tray menu item.
+
+### Command palette: `MK.registerSearch`
+
+The palette opens with Ctrl+K or Ctrl+P, from the sidebar search box, from the tray's **Search...** item, and with an optional global shortcut (Settings > Command palette). It already finds:
+
+- every tab, including hidden ones
+- every action from `registerActions` (Enter runs it; Tab shows Bind to key)
+- macro shortcuts
+- launcher favourites
+- quick commands
+- the **headings and setting titles of every tab**: `.card-head h3`, `.section-head h3`, `.setting-row strong`, `label.field > span`, and any element with a `data-search="extra keywords"` attribute. Use `data-search-title` to override the text.
+
+Add your own entries:
+
+```js
+const remove = MK.registerSearch([
+  { id: 'network.speedtest', title: 'Run a speed test', subtitle: 'Network', keywords: 'internet bandwidth',
+    icon: 'gauge', section: 'Network', command: true, run: () => MK.send('network.speedtest', {}) },
+  { id: 'network.wifi', title: 'Wi-Fi QR code', icon: 'qr-code', view: 'network' }   // no run: opens the view
+]);
+```
+
+- `id` must be unique. Prefix it with your module id.
+- `command: true` keeps the entry when the user types `>` (commands only).
+- `actions: [{ label, icon, run }]` adds entries to the Tab menu.
+- `MK.unregisterSearch('network.*')` removes entries by id prefix.
+- Ranking uses fuzzy matching on the title, substring matching on keywords and subtitle, and how recently and how often the user picked the entry. Usage is stored in `localStorage`.
+
+Other new `MK` members:
+
+- `MK.openPalette(query?)` and `MK.closePalette()`
+- `MK.openWizard()` and `MK.wizardOpen()`
+- `MK.listViews()`
+- `MK.runAction({ type, target, label })`
+- `MK.editBinding(id)`
+- `MK.appSettings`
+- `MK.lazyLoading`
+- `MK.dialogOpen`
+
+The `mk-check-updates` window event is a stub for an updater: set `event.detail.handled = true` when you handle it.
+
+Window events:
+
+- `mk-view-mounted` and `mk-view-shown` (`detail.id`)
+- `mk-module-loaded` (`detail.id`)
+- `mk-modules-ready`

@@ -1,5 +1,6 @@
 /* MultiKey phone remote: button deck (pages + folders), all shortcuts, power, wake-on-LAN,
-   now playing and volume. Served by Modules/Remote/RemoteServer.cs. */
+   send files and text, shared clipboard, Find my PC, now playing and volume.
+   Served by Modules/Remote/RemoteServer.cs. */
 (() => {
   'use strict';
 
@@ -25,6 +26,8 @@
     'monitor': '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>'
   });
   const icon = (name, cls) => window.mkIcon(name, cls);
+  // Bundled (Phosphor) names live in icons.js; MK_ICONS only holds icons added at runtime.
+  const hasIcon = (name) => Boolean(window.mkHasIcon ? window.mkHasIcon(name) : window.MK_ICONS[name]);
 
   const legacyEmoji = {
     '⚡': 'auto', '🚀': 'rocket', '🎮': 'gamepad-2', '🎧': 'headphones', '🎙': 'mic', '🎙️': 'mic',
@@ -46,7 +49,7 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeColor = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : '');
 
-  let st = { bindings: [], deck: null, power: null, wake: [], remote: false };
+  let st = { bindings: [], deck: null, power: null, wake: [], remote: false, share: { files: false, clipboard: false, find: false } };
   const view = { tab: localStorage.getItem('mk.tab') || '', folders: [] };
   let powerDelay = Number(localStorage.getItem('mk.delay') || 0);
   if (!DELAYS.includes(powerDelay)) powerDelay = 0;
@@ -94,13 +97,36 @@
       lock();
       throw new Error('Not authorized');
     }
-    if (res.status === 403) {
+    if (res.status === 403 && !(res.headers.get('Content-Type') || '').startsWith('application/json')) {
       lock('Not available from outside', 'Access from anywhere was turned off in MultiKey Dashboard on the PC.');
       throw new Error('Turned off');
     }
-    if (!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+    if (!res.ok) throw new Error(await errorText(res));
     return res.json();
   }
+
+  // The PC answers errors in plain text. An HTML page comes from the tunnel relay (Dev Tunnels or
+  // Cloudflare) when the PC side is offline: say that instead of showing the page's markup.
+  async function errorText(res) {
+    const type = res.headers.get('Content-Type') || '';
+    let text = '';
+    try { text = (await res.text()).trim(); } catch (e) { /* body unreadable */ }
+    if (type.startsWith('application/json')) {
+      try {
+        const data = JSON.parse(text);
+        if (data && typeof data.error === 'string' && data.error) return data.error;
+      } catch (e) { /* not JSON after all */ }
+    }
+    if (!type.startsWith('text/plain') || text.length > 200 || /<html|<!doctype/i.test(text)) {
+      return res.status >= 500
+        ? `The PC can't be reached right now (HTTP ${res.status}). It may be off or asleep, or its internet link is down.`
+        : 'HTTP ' + res.status;
+    }
+    return text || ('HTTP ' + res.status);
+  }
+
+  /** Dev Tunnels links stay the same; Cloudflare quick tunnel links change on every start. */
+  const stableLink = /\.devtunnels\.ms$/i.test(location.hostname);
 
   function lock(title, text) {
     locked = true;
@@ -174,14 +200,14 @@
     let value = name || '';
     if (legacyEmoji[value]) value = legacyEmoji[value];
     if (img) return `<img src="${esc(img)}" alt="" draggable="false" data-glyph="${esc(glyph || 'zap')}" />`;
-    if (value && value !== 'auto' && window.MK_ICONS[value]) return icon(value);
+    if (value && value !== 'auto' && hasIcon(value)) return icon(value);
     return icon(glyph || 'zap');
   }
 
   function bindingArt(item) {
     const value = item.icon || 'auto';
     if (value.startsWith('img:')) return art('', item.customUrl, item.glyph);
-    if (value !== 'auto' && (window.MK_ICONS[value] || legacyEmoji[value])) return art(value, '', item.glyph);
+    if (value !== 'auto' && (hasIcon(value) || legacyEmoji[value])) return art(value, '', item.glyph);
     return art('', item.autoUrl, item.glyph);
   }
 
@@ -234,6 +260,9 @@
     if (!hasDeck || (st.deck && st.deck.showAll)) list.push({ id: 'all', name: 'Shortcuts', icon: 'keyboard', kind: 'all' });
     if (st.power && st.power.enabled) list.push({ id: 'power', name: 'Power', icon: 'power', kind: 'power' });
     if (st.wake && st.wake.length) list.push({ id: 'wake', name: 'Wake', icon: 'sunrise', kind: 'wake' });
+    if (st.share.files) list.push({ id: 'send', name: 'Send', icon: 'upload', kind: 'send' });
+    if (st.share.clipboard) list.push({ id: 'clip', name: 'Clipboard', icon: 'clipboard', kind: 'clip' });
+    if (st.share.find) list.push({ id: 'find', name: 'Find PC', icon: 'locate-fixed', kind: 'find' });
     return list;
   }
 
@@ -263,7 +292,18 @@
     return id ? deckPages().find((p) => p.id === id && p.folder) : null;
   }
 
+  // Text typed in the Send, Clipboard and Find tabs survives re-renders (live updates redraw the page).
+  const DRAFTS = ['sendText', 'clipPaste', 'findMsg'];
+
   function render() {
+    const drafts = {};
+    DRAFTS.forEach((id) => { const el = document.getElementById(id); if (el && el.value) drafts[id] = el.value; });
+    renderPage();
+    Object.keys(drafts).forEach((id) => { const el = document.getElementById(id); if (el) el.value = drafts[id]; });
+    if (drafts.clipPaste) { const form = document.getElementById('clipPasteForm'); if (form) form.classList.remove('hidden'); }
+  }
+
+  function renderPage() {
     const list = tabList();
     if (!list.find((t) => t.id === view.tab)) {
       view.tab = list[0].id;
@@ -278,6 +318,9 @@
     if (tab.kind === 'page') renderDeckPage(folder || tab.page);
     else if (tab.kind === 'all') renderAll(st.bindings);
     else if (tab.kind === 'power') renderPower();
+    else if (tab.kind === 'send') renderSend();
+    else if (tab.kind === 'clip') renderClip();
+    else if (tab.kind === 'find') renderFind();
     else renderWake();
   }
 
@@ -497,13 +540,17 @@
 
   function confirmPower(action, delay, run) {
     const info = POWER[action] || { label: action, verb: action, icon: 'power' };
+    confirmSheet(info, delay
+      ? `Your PC will ${info.verb} in ${fmtDelay(delay)}. You can cancel until then.`
+      : `Your PC will ${info.verb} right away.`, run);
+  }
+
+  function confirmSheet(info, text, run) {
     sheetAction = run;
     $('sheetIcon').innerHTML = icon(info.icon);
     $('sheetIcon').classList.toggle('danger', Boolean(info.danger));
     $('sheetTitle').textContent = `${info.label}?`;
-    $('sheetText').textContent = delay
-      ? `Your PC will ${info.verb} in ${fmtDelay(delay)}. You can cancel until then.`
-      : `Your PC will ${info.verb} right away.`;
+    $('sheetText').textContent = text;
     $('holdLabel').textContent = `Hold to ${info.label.toLowerCase()}`;
     $('holdFill').style.width = '0%';
     $('holdBtn').classList.toggle('danger', Boolean(info.danger));
@@ -589,6 +636,523 @@
         setTimeout(() => { b.disabled = false; b.classList.remove('sent'); }, 1500);
       }
     }));
+  }
+
+  /* ---------- helpers for send / clipboard / find ---------- */
+
+  function fmtBytes(n) {
+    if (n >= 1073741824) return (n / 1073741824).toFixed(n % 1073741824 === 0 ? 0 : 1) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+
+  function fmtAgo(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min ago';
+    if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+    return new Date(iso).toLocaleDateString();
+  }
+
+  function fmtLeft(iso) {
+    const s = (new Date(iso).getTime() - Date.now()) / 1000;
+    if (s <= 0) return 'expired';
+    if (s < 3600) return 'expires in ' + Math.max(1, Math.floor(s / 60)) + ' min';
+    return 'expires in ' + Math.floor(s / 3600) + ' h';
+  }
+
+  const isWebLink = (t) => /^https?:\/\/\S+$/i.test(t || '') && t.length <= 2048;
+
+  /** Copies text on the phone. navigator.clipboard needs https (the internet link); the home link uses the old way. */
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* fall back */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;user-select:text;-webkit-user-select:text';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------- send (files and text, both ways) ---------- */
+
+  let share = null;           // GET /api/share
+  const uploads = [];         // this page's uploads, newest first
+  let uploadSeq = 0;
+  const pendingUploads = [];
+  let activeUploads = 0;
+
+  async function loadShare() {
+    try {
+      share = await api('/api/share');
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+      return;
+    }
+    if (view.tab === 'send') renderSendLists();
+  }
+
+  function renderSend() {
+    const main = $('pads');
+    const max = share && share.maxBytes ? fmtBytes(share.maxBytes) : '';
+    main.innerHTML = `
+      <section class="share">
+        <div class="panel">
+          <div class="panel-head">${icon('upload')}<div><h2>Send to your PC</h2><p>Files go to the MultiKey Received folder in Downloads on the PC.</p></div></div>
+          <label class="drop" for="fileInput">
+            <span class="drop-icon">${icon('file-plus')}</span>
+            <strong>Choose files</strong>
+            <span id="sendLimit">${max ? 'Up to ' + esc(max) + ' each' : 'Photos, videos, documents'}</span>
+          </label>
+          <input id="fileInput" type="file" multiple hidden />
+          <div id="uploadList" class="up-list"></div>
+          <form id="textForm" class="text-form" autocomplete="off">
+            <textarea id="sendText" rows="3" maxlength="20000" placeholder="Text or a link for the PC"></textarea>
+            <button class="primary-btn" id="sendTextBtn" type="submit">${icon('arrow-up-right')}<span>Send text</span></button>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head">${icon('download')}<div><h2>From your PC</h2><p id="outboxSub">Files and text the PC put up for you.</p></div></div>
+          <div id="outboxList" class="item-list"><div class="loading small"><span class="spinner"></span></div></div>
+        </div>
+      </section>`;
+    $('fileInput').addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      files.forEach(queueUpload);
+    });
+    $('textForm').addEventListener('submit', sendText);
+    renderUploads();
+    if (share) renderSendLists();
+    loadShare();
+  }
+
+  async function sendText(e) {
+    e.preventDefault();
+    const box = $('sendText');
+    const text = box.value.trim();
+    if (!text) { toast('Type something first.', 'error'); return; }
+    $('sendTextBtn').disabled = true;
+    try {
+      const result = await api('/api/text', { text });
+      if (result.ok) {
+        box.value = '';
+        buzz(12);
+        toast('Sent to the PC.');
+      } else {
+        toast(result.error || 'The PC refused.', 'error');
+      }
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+    } finally {
+      const btn = $('sendTextBtn');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function renderSendLists() {
+    const list = $('outboxList');
+    if (!list || !share) return;
+    if (!share.enabled) {
+      list.innerHTML = `<p class="muted-line">Sending files is turned off on the PC.</p>`;
+      return;
+    }
+    const limit = $('sendLimit');
+    if (limit && share.maxBytes) limit.textContent = 'Up to ' + fmtBytes(share.maxBytes) + ' each';
+    const items = share.outbox || [];
+    $('outboxSub').textContent = items.length
+      ? `${items.length} waiting. They disappear after ${share.lifetimeHours || 24} hours.`
+      : 'Files and text the PC put up for you.';
+    if (!items.length) {
+      list.innerHTML = `<p class="muted-line">Nothing yet. On the PC: Phone remote, Send &amp; share, Send to phone.</p>`;
+      return;
+    }
+    list.innerHTML = items.map((it) => {
+      if (it.kind === 'file') {
+        return `
+          <div class="item">
+            <span class="item-icon">${icon('file')}</span>
+            <div class="item-main"><strong>${esc(it.name)}</strong><span>${fmtBytes(it.size)} · ${fmtLeft(it.expires)}</span></div>
+            <a class="item-btn primary" href="${esc(it.url)}" download="${esc(it.name)}">${icon('download')}<span>Save</span></a>
+          </div>`;
+      }
+      const link = it.kind === 'link' && isWebLink(it.text);
+      return `
+        <div class="item">
+          <span class="item-icon">${icon(link ? 'link' : 'file-text')}</span>
+          <div class="item-main"><strong class="item-text">${esc(it.text)}</strong><span>${link ? 'Link' : 'Text'} · ${fmtLeft(it.expires)}</span></div>
+          <div class="item-actions">
+            ${link ? `<a class="item-btn" href="${esc(it.text)}" target="_blank" rel="noopener noreferrer">${icon('external-link')}<span>Open</span></a>` : ''}
+            <button class="item-btn" type="button" data-copy="${esc(it.id)}">${icon('copy')}<span>Copy</span></button>
+          </div>
+        </div>`;
+    }).join('');
+    list.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      const it = items.find((x) => x.id === b.dataset.copy);
+      if (!it) return;
+      buzz(10);
+      toast(await copyText(it.text) ? 'Copied.' : 'Could not copy. Long-press the text to copy it.', 'info');
+    }));
+  }
+
+  function renderUploads() {
+    const el = $('uploadList');
+    if (!el) return;
+    el.innerHTML = uploads.slice(0, 8).map((u) => {
+      const pct = u.size ? Math.min(100, Math.round((u.sent / u.size) * 100)) : 100;
+      const status = u.state === 'done' ? `Saved on the PC${u.savedAs && u.savedAs !== u.name ? ' as ' + esc(u.savedAs) : ''}`
+        : u.state === 'error' ? esc(u.error || 'Failed')
+          : u.state === 'canceled' ? 'Canceled'
+            : u.state === 'waiting' ? 'Waiting…'
+              : `${fmtBytes(u.sent)} of ${fmtBytes(u.size)} · ${pct}%`;
+      return `
+        <div class="up ${u.state}">
+          <span class="item-icon">${icon(u.state === 'done' ? 'circle-check' : u.state === 'error' ? 'circle-alert' : 'upload')}</span>
+          <div class="up-main">
+            <strong>${esc(u.name)}</strong>
+            <span>${status}</span>
+            ${u.state === 'up' || u.state === 'waiting' ? `<div class="bar"><span style="width:${pct}%"></span></div>` : ''}
+          </div>
+          ${u.state === 'up' || u.state === 'waiting' ? `<button class="icon-btn small" type="button" data-cancel="${u.key}" aria-label="Cancel">${icon('x')}</button>` : ''}
+        </div>`;
+    }).join('');
+    el.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => {
+      const u = uploads.find((x) => String(x.key) === b.dataset.cancel);
+      if (!u) return;
+      u.abort = true;
+      if (u.xhr) u.xhr.abort();
+      if (u.state === 'waiting') { u.state = 'canceled'; renderUploads(); }
+    }));
+  }
+
+  function queueUpload(file) {
+    const u = { key: ++uploadSeq, name: file.name || 'file', size: file.size, sent: 0, state: 'waiting', abort: false, id: null, xhr: null };
+    uploads.unshift(u);
+    renderUploads();
+    pendingUploads.push({ file, u });
+    pumpUploads();
+  }
+
+  // Two at a time: the PC allows three per phone.
+  function pumpUploads() {
+    while (activeUploads < 2 && pendingUploads.length) {
+      const next = pendingUploads.shift();
+      activeUploads++;
+      uploadFile(next.file, next.u).finally(() => { activeUploads--; pumpUploads(); });
+    }
+  }
+
+  /** One chunk with XHR (fetch has no upload progress). Resolves with the JSON answer. */
+  function postChunk(u, offset, blob) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      u.xhr = xhr;
+      xhr.open('POST', `/api/files/chunk?id=${encodeURIComponent(u.id)}&offset=${offset}`);
+      xhr.setRequestHeader('X-MK-Token', TOKEN);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.timeout = 150000;
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        u.sent = offset + e.loaded;
+        renderUploadProgress(u);
+      };
+      xhr.onload = () => {
+        u.xhr = null;
+        let data = {};
+        try { data = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+        if (xhr.status === 200) resolve(data);
+        else if (xhr.status === 409 && typeof data.received === 'number') resolve({ resync: data.received });
+        else if (xhr.status === 401 && xhr.getResponseHeader('X-MK-Auth') === 'pin') { showPin(); reject(Object.assign(new Error('PIN required'), { fatal: true })); }
+        else reject(Object.assign(new Error(data.error || (xhr.status >= 500 && xhr.status !== 507 ? `The PC can't be reached right now (HTTP ${xhr.status}).` : 'HTTP ' + xhr.status)), { fatal: xhr.status > 0 && xhr.status < 500 || xhr.status === 507 }));
+      };
+      xhr.onerror = () => { u.xhr = null; reject(new Error('Connection lost.')); };
+      xhr.ontimeout = () => { u.xhr = null; reject(new Error('The PC took too long to answer.')); };
+      xhr.onabort = () => { u.xhr = null; reject(Object.assign(new Error('Canceled'), { fatal: true, canceled: true })); };
+      xhr.send(blob);
+    });
+  }
+
+  let progressFrame = 0;
+  function renderUploadProgress() {
+    if (progressFrame) return;
+    progressFrame = requestAnimationFrame(() => { progressFrame = 0; renderUploads(); });
+  }
+
+  async function uploadFile(file, u) {
+    if (u.abort) { u.state = 'canceled'; renderUploads(); return; }
+    u.state = 'up';
+    renderUploads();
+    try {
+      const start = await api('/api/files/start', { name: u.name, size: file.size });
+      if (!start.ok) throw new Error(start.error || 'The PC refused the file.');
+      u.id = start.id;
+      if (start.done) {
+        u.state = 'done';
+        u.savedAs = start.name;
+      } else {
+        const chunk = start.chunk || 4194304;
+        let offset = 0;
+        while (offset < file.size) {
+          if (u.abort) throw Object.assign(new Error('Canceled'), { canceled: true });
+          const blob = file.slice(offset, Math.min(file.size, offset + chunk));
+          let result = null;
+          for (let attempt = 0; ; attempt++) {
+            try {
+              result = await postChunk(u, offset, blob);
+              break;
+            } catch (err) {
+              if (err.fatal || u.abort || attempt >= 4) throw err;
+              await sleep(1500 * (attempt + 1));
+            }
+          }
+          if (typeof result.resync === 'number') { offset = result.resync; continue; }
+          offset = result.received;
+          u.sent = offset;
+          renderUploads();
+          if (result.done) {
+            u.state = 'done';
+            u.savedAs = result.name;
+            break;
+          }
+        }
+      }
+      buzz(12);
+    } catch (err) {
+      if (u.id) api('/api/files/cancel', { id: u.id }).catch(() => {});
+      u.state = err.canceled || u.abort ? 'canceled' : 'error';
+      u.error = err.message;
+      if (u.state === 'error' && !locked && !pinShown) buzz([40, 60, 40]);
+    }
+    renderUploads();
+  }
+
+  /* ---------- shared clipboard ---------- */
+
+  let clip = null;
+
+  async function loadClip() {
+    try {
+      clip = await api('/api/clipboard');
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+      return;
+    }
+    if (view.tab === 'clip') renderClipList();
+  }
+
+  function renderClip() {
+    const main = $('pads');
+    main.innerHTML = `
+      <section class="share">
+        <div class="panel">
+          <div class="panel-head">${icon('clipboard')}<div><h2>Shared clipboard</h2><p>Tap an item to copy it on this phone. Only text and links are shared, never images or files.</p></div></div>
+          <button class="primary-btn wide" id="clipSend" type="button">${icon('arrow-up-right')}<span>Send my clipboard to PC</span></button>
+          <form id="clipPasteForm" class="text-form hidden" autocomplete="off">
+            <p class="hint-line">This browser doesn't let the page read your clipboard here. Long-press the box, choose Paste, then Send.</p>
+            <textarea id="clipPaste" rows="3" maxlength="20000" placeholder="Paste here"></textarea>
+            <button class="primary-btn" type="submit">${icon('arrow-up-right')}<span>Send to PC</span></button>
+          </form>
+          <div id="clipList" class="item-list"><div class="loading small"><span class="spinner"></span></div></div>
+        </div>
+      </section>`;
+    $('clipSend').addEventListener('click', sendClipboard);
+    $('clipPasteForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('clipPaste').value;
+      if (!text) { toast('Paste something first.', 'error'); return; }
+      postClipboard(text).then((ok) => { if (ok) { $('clipPaste').value = ''; $('clipPasteForm').classList.add('hidden'); } });
+    });
+    if (clip) renderClipList();
+    loadClip();
+  }
+
+  async function sendClipboard() {
+    let text = null;
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) text = await navigator.clipboard.readText();
+    } catch (e) { text = null; }
+    if (text === null) {
+      $('clipPasteForm').classList.remove('hidden');
+      setTimeout(() => $('clipPaste').focus(), 50);
+      return;
+    }
+    if (!text) { toast('Your clipboard is empty or not text.', 'error'); return; }
+    postClipboard(text);
+  }
+
+  async function postClipboard(text) {
+    try {
+      const result = await api('/api/clipboard', { text });
+      if (result.ok) { buzz(12); toast('Now on the PC clipboard.'); return true; }
+      toast(result.error || 'The PC refused.', 'error');
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+    }
+    return false;
+  }
+
+  function renderClipList() {
+    const list = $('clipList');
+    if (!list || !clip) return;
+    const send = $('clipSend');
+    if (!clip.enabled || !clip.available) {
+      if (send) send.disabled = true;
+      list.innerHTML = clip.enabled
+        ? `<div class="notice">${icon('info')}<div><strong>Turn on the Clipboard tab</strong><span>On the PC, turn on the Clipboard tab (Settings, Performance) to share clipboard text with this phone.</span></div></div>`
+        : `<p class="muted-line">Clipboard sharing is turned off on the PC.</p>`;
+      return;
+    }
+    if (send) send.disabled = false;
+    const items = clip.items || [];
+    if (!items.length) {
+      list.innerHTML = `<p class="muted-line">Nothing copied on the PC yet.</p>`;
+      return;
+    }
+    list.innerHTML = items.map((it) => `
+      <button class="item clip-item" type="button" data-id="${esc(it.id)}">
+        <span class="item-icon">${icon(it.kind === 'link' ? 'link' : it.fromPhone ? 'smartphone' : 'file-text')}</span>
+        <div class="item-main"><strong class="item-text">${esc(it.text)}</strong><span>${fmtAgo(it.time)}${it.fromPhone ? ' · from a phone' : ''}${it.truncated ? ' · shortened' : ''}</span></div>
+        <span class="item-copy">${icon('copy')}</span>
+      </button>`).join('');
+    list.querySelectorAll('.clip-item').forEach((b) => b.addEventListener('click', async () => {
+      const it = items.find((x) => x.id === b.dataset.id);
+      if (!it) return;
+      buzz(10);
+      const ok = await copyText(it.text);
+      b.classList.add(ok ? 'ok' : 'bad');
+      setTimeout(() => b.classList.remove('ok', 'bad'), 900);
+      toast(ok ? 'Copied.' : 'Could not copy. Long-press the text to copy it.', ok ? 'info' : 'error');
+    }));
+  }
+
+  /* ---------- Find my PC ---------- */
+
+  let find = null;
+  let findAt = 0;
+  let findTimer = null;
+
+  async function loadFind() {
+    try {
+      find = await api('/api/find');
+      findAt = performance.now();
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+      return;
+    }
+    if (view.tab === 'find') renderFindStatus();
+  }
+
+  function fmtUptime(s) {
+    s = Math.max(0, Math.floor(s));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (d) return `${d} d ${h} h`;
+    if (h) return `${h} h ${m} min`;
+    return `${m} min`;
+  }
+
+  function renderFind() {
+    const main = $('pads');
+    main.innerHTML = `
+      <section class="share">
+        <div class="panel" id="findStatus"><div class="loading small"><span class="spinner"></span></div></div>
+        <div class="find-grid">
+          <button class="power-btn" type="button" id="findRing"><span class="power-icon">${icon('bell-ring')}</span><span>Ring</span></button>
+          <button class="power-btn" type="button" id="findLock"><span class="power-icon">${icon('lock')}</span><span>Lock PC</span></button>
+        </div>
+        <div class="panel">
+          <div class="panel-head">${icon('message-square')}<div><h2>Show message on screen</h2><p>Covers the PC screen until someone taps Dismiss there.</p></div></div>
+          <form id="findMsgForm" class="text-form" autocomplete="off">
+            <textarea id="findMsg" rows="2" maxlength="300" placeholder="This PC belongs to… call me at…"></textarea>
+            <button class="primary-btn" type="submit">${icon('monitor')}<span>Show on PC</span></button>
+          </form>
+        </div>
+        <p class="note" id="findNote">${icon('info')}<span>Ring plays a loud sound for 10 seconds, even when the PC is muted, then puts the volume back.</span></p>
+      </section>`;
+    $('findRing').addEventListener('click', () => {
+      const ringing = find && find.ringing;
+      findAction(ringing ? 'stop' : 'ring', '', $('findRing'));
+    });
+    $('findLock').addEventListener('click', () => confirmSheet({ label: 'Lock PC', icon: 'lock' }, 'The PC goes to the Windows lock screen. Unlocking needs the Windows password or PIN.', () => findAction('lock', '', $('findLock'))));
+    $('findMsgForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('findMsg').value.trim();
+      if (!text) { toast('Type a message first.', 'error'); return; }
+      findAction('message', text, null).then((ok) => { if (ok) $('findMsg').value = ''; });
+    });
+    if (find) renderFindStatus();
+    loadFind();
+    clearInterval(findTimer);
+    findTimer = setInterval(() => { if (view.tab === 'find' && document.visibilityState === 'visible') loadFind(); else clearInterval(findTimer); }, 30000);
+  }
+
+  async function findAction(action, text, button) {
+    if (button) { button.disabled = true; buzz(12); }
+    try {
+      const result = await api('/api/find', { action, text });
+      if (!result.ok) { toast(result.error || 'The PC refused.', 'error'); return false; }
+      toast(action === 'ring' ? 'Ringing for 10 seconds.' : action === 'stop' ? 'Stopped.' : action === 'lock' ? 'PC locked.' : action === 'message' ? 'Shown on the PC screen.' : 'Done.');
+      loadFind();
+      return true;
+    } catch (err) {
+      if (!locked && !pinShown) toast(err.message, 'error');
+      return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  function tickFind() {
+    const el = document.getElementById('findUptime');
+    if (el && find && find.uptimeSeconds != null) el.textContent = fmtUptime(find.uptimeSeconds + (performance.now() - findAt) / 1000);
+  }
+
+  function renderFindStatus() {
+    const el = $('findStatus');
+    if (!el || !find) return;
+    if (!find.enabled) {
+      el.innerHTML = `<p class="muted-line">Find my PC is turned off on the PC.</p>`;
+      ['findRing', 'findLock'].forEach((id) => { const b = $(id); if (b) b.disabled = true; });
+      return;
+    }
+    const b = find.battery;
+    const battery = b ? `${b.percent != null ? b.percent + '%' : 'Unknown'}${b.charging ? ', charging' : ''}` : 'No battery';
+    const lockText = find.locked === true ? 'Locked' : find.locked === false ? 'Unlocked' : 'Unknown';
+    el.innerHTML = `
+      <div class="find-head">
+        <span class="find-dot"></span>
+        <div><h2>${esc(find.computer || 'Your PC')} is online</h2><p>${find.message ? 'A message is on the PC screen.' : 'Answering right now.'}</p></div>
+      </div>
+      <div class="facts">
+        <div class="fact">${icon('clock')}<span>Up for</span><strong id="findUptime">${fmtUptime(find.uptimeSeconds + (performance.now() - findAt) / 1000)}</strong></div>
+        <div class="fact">${icon(b ? (b.charging ? 'battery-charging' : 'battery-medium') : 'plug')}<span>Battery</span><strong>${esc(battery)}</strong></div>
+        <div class="fact">${icon(find.locked ? 'lock' : 'lock-open')}<span>Screen</span><strong>${lockText}</strong></div>
+        <div class="fact">${icon('user')}<span>Signed in</span><strong>${esc(find.user || 'Unknown')}</strong></div>
+        <div class="fact">${icon('wifi')}<span>Network</span><strong>${esc(find.network || 'Unknown')}</strong></div>
+      </div>
+      ${find.dryRun ? `<p class="note test">${icon('info')}<span>Test mode: ring and lock are only logged on the PC.</span></p>` : ''}`;
+    const ring = $('findRing');
+    if (ring) {
+      ring.disabled = false;
+      ring.classList.toggle('active', Boolean(find.ringing));
+      ring.querySelector('span:last-child').textContent = find.ringing ? 'Stop ringing' : 'Ring';
+    }
+    const lockBtn = $('findLock');
+    if (lockBtn) lockBtn.disabled = false;
   }
 
   /* ---------- player ---------- */
@@ -682,6 +1246,14 @@
       if (before !== st.power.enabled || view.tab === 'power') render(); else updatePending();
     });
     events.addEventListener('wake', (e) => { st.wake = JSON.parse(e.data); render(); });
+    events.addEventListener('share', (e) => {
+      const before = JSON.stringify(st.share);
+      st.share = Object.assign({ files: false, clipboard: false, find: false }, JSON.parse(e.data));
+      if (before !== JSON.stringify(st.share)) render();
+      else if (view.tab === 'send') loadShare();
+    });
+    events.addEventListener('clipboard', () => { if (view.tab === 'clip') loadClip(); });
+    events.addEventListener('find', () => { if (view.tab === 'find') loadFind(); });
   }
 
   function applyState(state) {
@@ -691,6 +1263,7 @@
     applyDeckIcons(st.deck);
     setPower(state.power || null);
     st.wake = state.wake || [];
+    st.share = Object.assign({ files: false, clipboard: false, find: false }, state.share || {});
     st.remote = Boolean(state.remote);
     $('signOutBtn').classList.toggle('hidden', !st.remote);
     render();
@@ -707,7 +1280,9 @@
       connect();
     } catch (err) {
       if (!locked && !pinShown) {
-        $('pads').innerHTML = `<div class="empty"><span class="empty-icon">${icon('circle-alert')}</span><h2>Can't reach your PC</h2><p>${esc(err.message)}</p><p class="small">If you use the internet link: it changes each time the app or tunnel restarts. Scan the QR code on the PC again. Nothing works while the PC is off or asleep.</p><button class="retry" type="button">Try again</button></div>`;
+        $('pads').innerHTML = `<div class="empty"><span class="empty-icon">${icon('circle-alert')}</span><h2>Can't reach your PC</h2><p>${esc(err.message)}</p><p class="small">${stableLink
+          ? 'Your internet link stays the same. Check that the PC is on and awake and that access from anywhere is on in MultiKey Dashboard.'
+          : 'If you use the internet link: it changes each time the app or tunnel restarts. Scan the QR code on the PC again. Nothing works while the PC is off or asleep.'}</p><button class="retry" type="button">Try again</button></div>`;
         $('pads').querySelector('.retry').addEventListener('click', load);
         setLink(false);
       }
@@ -767,6 +1342,7 @@
     if (document.visibilityState !== 'visible') return;
     if (media && media.current && media.current.playing) updateProgress();
     if (st.power && st.power.pending && st.power.pending.action) updatePending();
+    if (view.tab === 'find') tickFind();
   }, 1000);
 
   load();

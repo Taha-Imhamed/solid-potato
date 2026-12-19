@@ -1,0 +1,5 @@
+/* Flow Launcher space. Shared layout comes from the apps kit (apx-*, injected by the JS); colours only from theme tokens. */
+.fl-filter { width: 220px; }
+.fl-plugins { max-height: 460px; }
+.fl-ver { color: var(--dim); font-weight: 500; font-size: var(--text-xs); margin-left: 4px; }
+.fl-root .apx-row .chip { flex: none; }

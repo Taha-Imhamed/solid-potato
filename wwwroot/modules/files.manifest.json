@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "files", "title": "Files & downloads", "subtitle": "See what fills your drives, remove duplicate files and manage downloads", "icon": "hard-drive", "order": 75 },
+  "title": "Files & downloads",
+  "description": "Disk space map (treemap), duplicate file finder and a segmented download manager with pause, resume and scheduling.",
+  "icon": "hard-drive"
+}

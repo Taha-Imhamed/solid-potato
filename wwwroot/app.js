@@ -24,7 +24,11 @@
     currentView: 'dashboard',
     keyLayout: 'full',
     audio: { available: null, outputs: [], inputs: [], config: null, running: {}, errors: {}, cableFound: false },
-    quickAppIcons: {}
+    quickAppIcons: {},
+    /** Last "app.settings" from the host (theme, hidden tabs, wizardDone, performance, ...). */
+    appSettings: null,
+    /** True once the first "state" message arrived. */
+    stateLoaded: false
   };
 
   const views = {
@@ -252,7 +256,11 @@
       const el = typeof info.el === 'string' ? $(info.el) : info.el;
       if (el) el.classList.toggle('hidden', id !== state.currentView);
     });
-    $$('.nav-item').forEach((button) => button.classList.toggle('active', button.dataset.view === state.currentView));
+    $$('.nav-item').forEach((button) => {
+      const on = button.dataset.view === state.currentView;
+      button.classList.toggle('active', on);
+      if (on) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+    });
     const info = views[state.currentView];
     $('#pageTitle').textContent = info.title;
     $('#pageSubtitle').textContent = info.subtitle || '';
@@ -261,7 +269,11 @@
       if (old && old.onHide) safe(() => old.onHide());
       if (info.onShow) safe(() => info.onShow());
       if (state.currentView === 'audio') send('getAudio', {});
+      window.dispatchEvent(new CustomEvent('mk-view-shown', { detail: { id: state.currentView } }));
     }
+    // Lazy tabs: the first visit loads the module's script (its registerView fills this view in).
+    if (info.lazyModule) loadModule(info.lazyModule);
+    (viewTriggers[state.currentView] || []).forEach((id) => loadModule(id));
   }
 
   function safe(fn) {
@@ -1717,6 +1729,7 @@
     state.driverReady = Boolean(payload.driverReady);
     state.driverMessage = payload.driverMessage || null;
     state.configPath = payload.configPath || '';
+    state.stateLoaded = true;
     $('#configPath').textContent = state.configPath ? 'Config: ' + state.configPath : '';
 
     if (!state.devices.some((d) => d.hardwareId === state.selectedDeviceId)) {
@@ -1751,8 +1764,15 @@
       case 'toast': toast(payload.message || '', payload.kind || 'info'); break;
       case 'modules': loadModules(payload); break;
       case 'navigate': if (payload.view) setCurrentView(payload.view); break;
+      // The saved app setting wins over the local copy (e.g. after a reinstall or a fresh profile).
+      case 'app.settings':
+        state.appSettings = payload;
+        if (payload.theme) applyTheme(payload.theme);
+        syncDisabledModules(payload.disabledModules);
+        break;
       default: break;
     }
+    bufferForLazyModule(data.type, payload);
 
     (listeners[data.type] || []).forEach((handler) => safe(() => handler(payload)));
   }
@@ -1761,39 +1781,403 @@
      Module API (window.MK) - used by wwwroot/modules/*.js
      ============================================================ */
 
+  /* ---------- module loading: eager, lazy (on first open) and turned off ---------- */
+
+  /**
+   * Built-in manifest for the bundled modules. A module can ship its own
+   * wwwroot/modules/<id>.manifest.json with the same fields, which wins over this table:
+   *   eager        true: load at start (once the page has painted). Needed for sidebar widgets,
+   *                sections added to always-present views, or code that must run before the tab opens.
+   *   view         { id, title, subtitle, icon, order, group }: the sidebar entry shown before the
+   *                script loads. Without view (and views) the module always loads at start.
+   *   views        other view ids whose first opening loads the module (e.g. ["audio"]).
+   *   title, description, icon: shown in Settings > Performance.
+   * Modules not listed here load at start, as before.
+   */
+  const MODULE_MANIFEST = {
+    app: { eager: true, title: 'App & settings', icon: 'settings', description: 'Settings, theme, start with Windows and the setup wizard.' },
+    audioplus: { views: ['audio'], title: 'Audio extras', icon: 'sliders', description: 'Volume mixer, app recorder, push-to-talk, voice effects, mic booster and Duo cam on the Audio tab.' },
+    devices: { eager: true, view: { id: 'devices', title: 'Devices', subtitle: 'Bluetooth, mouse, controllers, webcam, printers and USB drives', icon: 'bluetooth', order: 60 }, description: 'Bluetooth, battery levels, pointer speed, webcam, printers and USB drives. Shows a battery widget in the sidebar.' },
+    discord: { view: { id: 'discord', title: 'Chat & calls', subtitle: 'Discord mute, deafen, push-to-talk and voice channels', icon: 'brand-discord', order: 45 }, description: 'Discord mute, deafen, push-to-talk and voice channel keys.' },
+    games: { view: { id: 'games', title: 'Games', subtitle: 'Your game library and Game mode', icon: 'gamepad-2', order: 40 }, description: 'Game library, launching games and Game mode.' },
+    launcher: { view: { id: 'launcher', title: 'Launcher', subtitle: 'Your home screen: favourites, groups and quick search', icon: 'rocket', order: 10 }, description: 'Favourites, app groups and the quick search popup.' },
+    media: { eager: true, view: { id: 'media', title: 'Media', subtitle: 'Now playing, lyrics, history and Spotify', icon: 'disc', order: 35 }, description: 'Now playing, lyrics, history and Spotify. Shows a now-playing widget in the sidebar.' },
+    network: { view: { id: 'network', title: 'Network', subtitle: 'Connection, speed test, ping monitor, devices on your network and Wi-Fi sharing', icon: 'wifi', order: 70 }, description: 'Speed test, ping monitor, devices on your network and Wi-Fi QR codes.' },
+    remote: { view: { id: 'remote', title: 'Phone remote', subtitle: 'Your phone as a touchscreen button deck', icon: 'smartphone', order: 80 }, description: 'Use your phone as a touchscreen button deck and remote control.' },
+    rgb: { view: { id: 'rgb', title: 'RGB lighting', subtitle: 'Keyboard, mouse, memory and fan lighting through OpenRGB', icon: 'brand-openrgb', order: 55 }, description: 'Lighting profiles through OpenRGB.' },
+    security: { view: { id: 'security', title: 'Security', subtitle: 'Antivirus, firewall, camera and microphone use, and sign-in protection', icon: 'shield', order: 65 }, description: 'Antivirus, firewall, camera and microphone use, sign-in protection.' },
+    system: { eager: true, view: { id: 'system', title: 'System', subtitle: 'Performance, controls, apps, services and alerts', icon: 'gauge', order: 50 }, description: 'Performance, PC controls, apps, services and alerts. Shows a stats widget in the sidebar.' },
+    files: { view: { id: 'files', title: 'Files & downloads', subtitle: 'See what fills your drives, remove duplicate files and manage downloads', icon: 'hard-drive', order: 75 }, description: 'Disk usage, duplicate files and downloads.' },
+    privacy: { view: { id: 'privacy', title: 'Ad block & Privacy', subtitle: 'Windows privacy settings, filtering DNS and blocking apps from the internet', icon: 'shield-ban', order: 66 }, description: 'Windows privacy settings, filtering DNS and app firewall rules.' },
+    streaming: { view: { id: 'streaming', title: 'Streaming', subtitle: 'OBS control, overlays for browser sources and Twitch chat', icon: 'radio', order: 38 }, description: 'OBS control, browser-source overlays and Twitch chat.' },
+    rustyfiles: { view: { id: 'rustyfiles', title: 'RustyFiles', subtitle: 'Fast file manager: install, open folders, add-ons', icon: 'folder', order: 10, group: 'apps' }, description: 'RustyFiles file manager (bundled app).' },
+    phonebox: { view: { id: 'phonebox', title: 'PhoneBox', subtitle: 'Turn an old Android phone into a desk panel and touch deck', icon: 'monitor-smartphone', order: 20, group: 'apps' }, description: 'PhoneBox desk panel for an old Android phone (bundled app).' },
+    pihole: { view: { id: 'pihole', title: 'Pi-hole', subtitle: 'Ad and tracker blocking for this PC, or the dashboard of your own Pi-hole', icon: 'shield-ban', order: 30, group: 'apps' }, description: 'Pi-hole style ad blocking, or your own Pi-hole (bundled app).' },
+    argus: { view: { id: 'argus', title: 'Argus', subtitle: 'AI red-team scans for your own MCP servers and agents', icon: 'radar', order: 40, group: 'apps' }, description: 'Argus red-team scans for your own MCP servers and agents (bundled app).' }
+  };
+
+  /** id -> { id, scripts, styles, manifest, loaded, loading, disabled, running, eager } */
+  const moduleRegistry = {};
+  /** view id -> module ids that load when that view first opens (manifest "views"). */
+  const viewTriggers = {};
+  /** Host messages for modules whose script has not loaded yet: type -> last payload. */
+  const pendingMessages = {};
+  const perf = { lazy: true, version: '' };
   let modulesLoaded = false;
+
+  const ACTION_CACHE_KEY = 'mk.actionCache.v1';
+  let actionCache = { version: '', modules: {} };
+  try { actionCache = Object.assign(actionCache, JSON.parse(localStorage.getItem(ACTION_CACHE_KEY) || '{}')); } catch (err) { /* start fresh */ }
+  let actionCacheTimer = null;
+
+  function moduleOfType(type) {
+    const i = String(type || '').indexOf('.');
+    return i > 0 ? type.slice(0, i) : '';
+  }
+
+  /** Remember each module's actions, so they are listed (palette, shortcut editor) before its script loads. */
+  function saveActionCache(moduleId) {
+    if (!moduleId || !moduleRegistry[moduleId] || !moduleRegistry[moduleId].loaded) return;
+    actionCache.modules[moduleId] = moduleActions.filter((a) => moduleOfType(a.type) === moduleId && !a.cached)
+      .map((a) => { const copy = Object.assign({}, a); delete copy.cached; return copy; });
+    clearTimeout(actionCacheTimer);
+    actionCacheTimer = setTimeout(() => {
+      try { localStorage.setItem(ACTION_CACHE_KEY, JSON.stringify(actionCache)); } catch (err) { /* full or blocked */ }
+    }, 400);
+  }
+
+  function bufferForLazyModule(type, payload) {
+    const id = moduleOfType(type);
+    const entry = id && moduleRegistry[id];
+    if (entry && !entry.loaded) pendingMessages[type] = payload;
+  }
+
+  function loadStyle(name) {
+    if (document.querySelector(`link[data-module-style="${CSS.escape(name)}"]`)) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = `modules/${name}.css`;
+    link.dataset.moduleStyle = name;
+    document.head.appendChild(link);
+  }
+
+  function loadScript(name) {
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = `modules/${name}.js`;
+      script.async = false;
+      script.onload = () => resolve(true);
+      script.onerror = () => { console.error('Module script failed to load: ' + name); resolve(false); };
+      document.body.appendChild(script);
+    });
+  }
+
+  /** Loads a module's styles and scripts once. Resolves (true) when its scripts have run. */
+  function loadModule(id) {
+    const entry = moduleRegistry[id];
+    if (!entry || entry.disabled) return Promise.resolve(false);
+    if (entry.loading) return entry.loading;
+    // The cached stand-ins go; the module registers its real actions.
+    for (let i = moduleActions.length - 1; i >= 0; i--) {
+      if (moduleActions[i].cached && moduleOfType(moduleActions[i].type) === id) moduleActions.splice(i, 1);
+    }
+    const listenerCounts = {};
+    Object.keys(pendingMessages).forEach((type) => { listenerCounts[type] = (listeners[type] || []).length; });
+    entry.styles.forEach(loadStyle);
+    const t0 = performance.now();
+    entry.loading = Promise.all(entry.scripts.map(loadScript)).then(() => {
+      entry.loaded = true;
+      entry.loadMs = Math.round(performance.now() - t0);
+      // Replay host messages that came before the script, to the listeners it just added.
+      Object.keys(pendingMessages).forEach((type) => {
+        if (moduleOfType(type) !== id) return;
+        const payload = pendingMessages[type];
+        delete pendingMessages[type];
+        (listeners[type] || []).slice(listenerCounts[type] || 0).forEach((handler) => safe(() => handler(payload)));
+      });
+      saveActionCache(id);
+      window.dispatchEvent(new CustomEvent('mk-module-loaded', { detail: { id } }));
+      return true;
+    });
+    return entry.loading;
+  }
+
+  function idle(fn, timeout = 600) {
+    if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout });
+    else setTimeout(fn, 1);
+  }
 
   function loadModules(payload) {
     state.elevated = Boolean(payload.elevated);
     (payload.errors || []).forEach((error) => toast('Module failed to start: ' + error, 'error'));
     if (modulesLoaded) return;
     modulesLoaded = true;
-    (payload.styles || []).forEach((name) => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = `modules/${name}.css`;
-      document.head.appendChild(link);
-    });
+
+    perf.lazy = payload.lazy !== false;
+    perf.version = String(payload.version || '');
+    if (actionCache.version !== perf.version) actionCache = { version: perf.version, modules: {} };
+    const manifests = payload.manifests || {};
+    const disabled = new Set(payload.disabled || []);
+    const running = new Set(payload.running || []);
+
     (payload.scripts || []).forEach((name) => {
-      const script = document.createElement('script');
-      script.src = `modules/${name}.js`;
-      script.async = false;
-      document.body.appendChild(script);
+      const id = name.split('.')[0];
+      const entry = moduleRegistry[id] || (moduleRegistry[id] = { id, scripts: [], styles: [], loaded: false, loading: null });
+      entry.scripts.push(name);
+    });
+    (payload.styles || []).forEach((name) => {
+      const entry = moduleRegistry[name.split('.')[0]];
+      if (entry) entry.styles.push(name); else loadStyle(name); // A style sheet without a script loads at start.
+    });
+
+    const eager = [];
+    const warmup = [];
+    Object.values(moduleRegistry).forEach((entry) => {
+      entry.manifest = Object.assign({}, MODULE_MANIFEST[entry.id] || {}, manifests[entry.id] || {});
+      const m = entry.manifest;
+      entry.disabled = disabled.has(entry.id);
+      entry.running = running.has(entry.id);
+      const hasPlaceholder = Boolean(m.view && m.view.id) || (Array.isArray(m.views) && m.views.length > 0);
+      entry.eager = !perf.lazy || m.eager === true || !hasPlaceholder;
+      if (m.view && m.view.id) addPlaceholderView(m.view, entry.id, entry.disabled);
+      (m.views || []).forEach((viewId) => { (viewTriggers[viewId] = viewTriggers[viewId] || []).push(entry.id); });
+      if (entry.disabled) return;
+      if (entry.eager) { eager.push(entry.id); return; }
+      const cached = actionCache.modules[entry.id];
+      if (cached) {
+        cached.forEach((a) => {
+          if (!moduleActions.some((x) => x.type === a.type && x.target === a.target)) moduleActions.push(Object.assign({}, a, { cached: true }));
+        });
+      } else {
+        // Never loaded with this version: load it once in the background, so its actions and settings can be listed and searched.
+        warmup.push(entry.id);
+      }
+    });
+    renderBindings();
+
+    // Styles of eager modules right away (no unstyled widgets); scripts once the page has painted.
+    eager.forEach((id) => moduleRegistry[id].styles.forEach(loadStyle));
+    requestAnimationFrame(() => {
+      send('app.perfMark', { name: 'firstPaint', ms: performance.now() });
+      Promise.all(eager.map(loadModule)).then(() => {
+        send('app.perfMark', { name: 'eagerLoaded', ms: performance.now() });
+        const current = views[state.currentView];
+        if (current && current.lazyModule) loadModule(current.lazyModule);
+        (viewTriggers[state.currentView] || []).forEach((id) => loadModule(id));
+        const next = () => {
+          const id = warmup.shift();
+          if (!id) {
+            send('app.perfMark', { name: 'allLoaded', ms: performance.now() });
+            window.dispatchEvent(new CustomEvent('mk-modules-ready'));
+            return;
+          }
+          idle(() => loadModule(id).then(next), 2000);
+        };
+        next();
+      });
     });
   }
 
-  function addNavItem(id, label, iconName, order, badge) {
-    const nav = $('#nav');
+  /** A sidebar entry and an empty view for a module whose script loads later (or that is turned off). */
+  function addPlaceholderView(meta, moduleId, disabled) {
+    if (views[meta.id]) return;
+    const container = document.createElement('div');
+    container.id = 'view-' + meta.id;
+    container.className = 'module-view hidden';
+    container.dataset.module = moduleId;
+    container.innerHTML = `<div class="mk-lazy-loading" aria-busy="true" aria-label="Loading">
+        <div class="skeleton line" style="width:34%;height:18px"></div>
+        <div class="mk-lazy-grid"><div class="skeleton mk-lazy-block"></div><div class="skeleton mk-lazy-block"></div><div class="skeleton mk-lazy-block"></div></div>
+        <div class="skeleton mk-lazy-block tall"></div>
+      </div>`;
+    $('#moduleViews').appendChild(container);
+    views[meta.id] = { title: meta.title || meta.id, subtitle: meta.subtitle || '', el: container, lazyModule: moduleId, placeholder: true, icon: meta.icon, group: meta.group };
+    const button = addNavItem(meta.id, meta.navLabel || meta.title || meta.id, meta.icon, meta.order ?? 50, null, meta.group);
+    button.dataset.module = moduleId;
+    if (disabled) setViewOff(meta.id, true);
+  }
+
+  function viewElement(id) {
+    const info = views[id];
+    return info ? (typeof info.el === 'string' ? $(info.el) : info.el) : null;
+  }
+
+  /** Shows or removes the "turned off" state of a module's view. */
+  function setViewOff(viewId, off) {
+    const info = views[viewId];
+    const container = viewElement(viewId);
+    if (!container) return;
+    container.classList.toggle('mk-module-off', off);
+    const nav = document.querySelector(`.nav-item[data-view="${CSS.escape(viewId)}"]`);
+    if (nav) nav.classList.toggle('is-off', off);
+    let panel = container.querySelector(':scope > .mk-off-state');
+    if (!off) { if (panel) panel.remove(); return; }
+    if (panel) return;
+    const moduleId = container.dataset.module || viewId;
+    const entry = moduleRegistry[moduleId];
+    const description = (entry && entry.manifest && entry.manifest.description) || info.subtitle || '';
+    panel = document.createElement('div');
+    panel.className = 'mk-off-state empty-state';
+    panel.innerHTML = `<div class="empty-art">${icon('power')}</div>
+      <h4>${escapeHtml(info.title)} is turned off</h4>
+      <p>${escapeHtml(description)} While it is off it doesn't run at all, so it uses no memory or CPU, and its macro-key actions do nothing.</p>
+      <div class="mk-off-actions">
+        <button class="btn btn-primary" type="button" data-turn-on>${icon('power')}Turn on</button>
+        <button class="btn" type="button" data-open-performance>${icon('gauge')}Performance settings</button>
+      </div>`;
+    panel.querySelector('[data-turn-on]').addEventListener('click', (event) => {
+      event.currentTarget.disabled = true;
+      send('app.setModuleEnabled', { id: moduleId, enabled: true });
+    });
+    panel.querySelector('[data-open-performance]').addEventListener('click', () => openView('settings').then(() => {
+      const card = document.getElementById('appPerfCard');
+      if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }));
+    container.prepend(panel);
+  }
+
+  /** Applies the host's list of turned-off modules (at start, and after changes in Settings). */
+  function syncDisabledModules(list) {
+    if (!Array.isArray(list) || !modulesLoaded) return;
+    const off = new Set(list);
+    Object.values(moduleRegistry).forEach((entry) => {
+      const was = entry.disabled;
+      entry.disabled = off.has(entry.id);
+      entry.running = !entry.disabled;
+      Object.keys(views).forEach((v) => {
+        const el = viewElement(v);
+        if (el && el.dataset.module === entry.id) setViewOff(v, entry.disabled);
+      });
+      if (was && !entry.disabled) {
+        // Turned on: load its script now if it is eager or its tab is open.
+        const current = views[state.currentView];
+        if (entry.eager || (current && current.lazyModule === entry.id) || (viewTriggers[state.currentView] || []).includes(entry.id)) loadModule(entry.id);
+      }
+    });
+  }
+
+  /** Opens a view and loads its module first if needed. Resolves with the view's element. */
+  function openView(id) {
+    setCurrentView(id);
+    const info = views[state.currentView];
+    const wait = [];
+    if (info && info.lazyModule) wait.push(loadModule(info.lazyModule));
+    (viewTriggers[state.currentView] || []).forEach((m) => wait.push(loadModule(m)));
+    return Promise.all(wait).then(() => viewElement(state.currentView));
+  }
+
+  /* ---------- search entries registered by modules (command palette) ---------- */
+
+  const searchEntries = new Map();
+
+  /* ---------- sidebar navigation groups ---------- */
+
+  /** Labelled sidebar sections. A view with { group: 'apps' } goes under "Apps", below the main tabs. */
+  const navGroupLabels = { apps: 'Apps', tools: 'Tools', system: 'System' };
+  /** Section order: known groups first, then others in the order they were first used. */
+  const navGroupOrder = ['apps', 'tools', 'system'];
+
+  function navGroupList(group) {
+    if (!group || group === 'main') return $('#navMain');
+    if (group === 'bottom') return $('#navBottom');
+    const key = String(group).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'apps';
+    let section = document.querySelector(`#nav .nav-group[data-group="${key}"]`);
+    if (!section) {
+      section = document.createElement('div');
+      section.className = 'nav-group';
+      section.dataset.group = key;
+      const label = navGroupLabels[key] || (key.charAt(0).toUpperCase() + key.slice(1));
+      section.innerHTML = `<div class="nav-label" id="navLabel-${key}">${escapeHtml(label)}</div><div class="nav-list" role="group" aria-labelledby="navLabel-${key}"></div>`;
+      const rank = (k) => { const i = navGroupOrder.indexOf(k); return i < 0 ? 100 : i; };
+      const before = $$('#nav .nav-group').find((g) => rank(g.dataset.group) > rank(key));
+      $('#nav').insertBefore(section, before || null);
+    }
+    return section.querySelector('.nav-list');
+  }
+
+  function addNavItem(id, label, iconName, order, badge, group) {
+    const list = navGroupList(group);
     const button = document.createElement('button');
     button.className = 'nav-item';
     button.type = 'button';
     button.dataset.view = id;
     button.dataset.order = String(order);
-    button.innerHTML = icon(iconName || 'box') + `<span>${escapeHtml(label)}</span>` + (badge ? `<span class="nav-badge">${escapeHtml(badge)}</span>` : '');
+    if (group && group !== 'main') button.dataset.group = String(group).toLowerCase();
+    button.title = label;
+    button.innerHTML = icon(iconName || 'box', '', { dual: true }) + `<span>${escapeHtml(label)}</span>` + (badge ? `<span class="nav-badge">${escapeHtml(badge)}</span>` : '');
     button.addEventListener('click', () => setCurrentView(id));
-    const after = Array.from(nav.children).find((item) => Number(item.dataset.order) > order);
-    nav.insertBefore(button, after || null);
+    const after = Array.from(list.children).find((item) => Number(item.dataset.order) > order);
+    list.insertBefore(button, after || null);
     return button;
+  }
+
+  /* ---------- theme: light / dark / system ---------- */
+
+  const THEME_KEY = 'mk.theme';
+  const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const theme = { mode: document.documentElement.getAttribute('data-theme-mode') || 'light', resolved: document.documentElement.getAttribute('data-theme') || 'light' };
+
+  function normalizeThemeMode(mode) {
+    return mode === 'dark' || mode === 'system' ? mode : 'light';
+  }
+
+  /** Apply a theme mode. Returns true when the visible theme changed. */
+  function applyTheme(mode) {
+    mode = normalizeThemeMode(mode);
+    const resolved = mode === 'dark' || (mode === 'system' && darkQuery && darkQuery.matches) ? 'dark' : 'light';
+    const root = document.documentElement;
+    const changed = resolved !== theme.resolved;
+    theme.mode = mode;
+    theme.resolved = resolved;
+    try { localStorage.setItem(THEME_KEY, mode); } catch (err) { /* storage blocked */ }
+    if (changed) {
+      root.classList.add('theme-switching');
+      root.setAttribute('data-theme', resolved);
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
+    }
+    root.setAttribute('data-theme-mode', mode);
+    $$('#themeToggle [data-theme-mode]').forEach((button) => {
+      const on = button.dataset.themeMode === mode;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-checked', String(on));
+    });
+    if (changed || theme.announcedMode !== mode) {
+      theme.announcedMode = mode;
+      // Charts and anything else that reads colours in JS redraw on this event.
+      window.dispatchEvent(new CustomEvent('mk-theme', { detail: { theme: resolved, mode } }));
+    }
+    return changed;
+  }
+
+  /** Change the theme and save it in the app settings (also used by Settings > Appearance). */
+  function setTheme(mode) {
+    applyTheme(mode);
+    send('app.setTheme', { theme: theme.mode });
+  }
+
+  /** Read a design token, e.g. cssVar('--primary') -> "#2563eb". */
+  function cssVar(name, el) {
+    return getComputedStyle(el || document.documentElement).getPropertyValue(name).trim();
+  }
+
+  if (darkQuery) {
+    const onSystemChange = () => { if (theme.mode === 'system') applyTheme('system'); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemChange);
+    else if (darkQuery.addListener) darkQuery.addListener(onSystemChange);
+  }
+
+  /* ---------- sidebar collapse (icons only, remembered) ---------- */
+
+  function setSidebarCollapsed(collapsed) {
+    document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
+    const button = $('#sidebarCollapseBtn');
+    if (button) {
+      const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-expanded', String(!collapsed));
+    }
+    try { localStorage.setItem('mk.sidebarCollapsed', collapsed ? '1' : '0'); } catch (err) { /* ignore */ }
   }
 
   window.MK = {
@@ -1805,27 +2189,63 @@
       return () => { listeners[type] = (listeners[type] || []).filter((h) => h !== handler); };
     },
     icon,
-    /** Add icons: { name: '<svg inner markup, 24x24 viewBox, stroke-based>' }. */
+    /**
+     * Add icons: { name: '<svg inner markup, 24x24 viewBox, stroke-based>' } (Lucide style), or
+     * { name: { regular: '<path/>', fill: '<path/>' } } for 256x256 Phosphor icons.
+     * Bundled Phosphor names and aliases (see icons.js) take precedence over strings.
+     */
     addIcons(map) { Object.assign(window.MK_ICONS, map); },
+    /** True when an icon name renders as a bundled or module-added icon. */
+    hasIcon: (name) => window.mkHasIcon(name),
     escapeHtml,
     toast,
     setRangeFill,
     /** Replace <i data-icon="name"> placeholders inside an element. */
     hydrate(el) { window.mkHydrateIcons(el); },
     /**
-     * Add a sidebar view: { id, title, subtitle, icon, order, badge, mount(el), onShow(), onHide() }.
+     * Add a sidebar view: { id, title, subtitle, icon, order, badge, group, mount(el), onShow(), onHide() }.
      * Order: dashboard 0, launcher 10, audio 30, media 35, games 40, system 50, devices 60,
      * network 70, remote 80, settings 99. mount() runs once with the view's container element.
+     * group (optional): "apps" puts the tab in the labelled "Apps" section below the main tabs
+     * (any other name makes its own labelled section); "bottom" pins it to the sidebar footer.
      */
     registerView(def) {
-      const container = document.createElement('div');
-      container.id = 'view-' + def.id;
-      container.className = 'module-view hidden';
-      $('#moduleViews').appendChild(container);
-      views[def.id] = { title: def.title, subtitle: def.subtitle || '', el: container, onShow: def.onShow, onHide: def.onHide };
-      addNavItem(def.id, def.navLabel || def.title, def.icon, def.order ?? 50, def.badge);
+      const existing = views[def.id];
+      let container = existing && existing.placeholder ? viewElement(def.id) : null;
+      if (container) {
+        container.innerHTML = '';
+      } else {
+        container = document.createElement('div');
+        container.id = 'view-' + def.id;
+        container.className = 'module-view hidden';
+        $('#moduleViews').appendChild(container);
+      }
+      const moduleId = container.dataset.module || def.module || def.id;
+      container.dataset.module = moduleId;
+      views[def.id] = { title: def.title, subtitle: def.subtitle || '', el: container, onShow: def.onShow, onHide: def.onHide, icon: def.icon, group: def.group };
+      const label = def.navLabel || def.title;
+      let navButton = document.querySelector(`.nav-item[data-view="${CSS.escape(def.id)}"]`);
+      if (navButton) {
+        // The placeholder entry becomes the real one, with the module's own label and icon.
+        navButton.title = label;
+        navButton.innerHTML = icon(def.icon || 'box', '', { dual: true }) + `<span>${escapeHtml(label)}</span>` + (def.badge ? `<span class="nav-badge">${escapeHtml(def.badge)}</span>` : '');
+      } else {
+        navButton = addNavItem(def.id, label, def.icon, def.order ?? 50, def.badge, def.group);
+      }
+      navButton.dataset.module = moduleId;
       if (def.mount) safe(() => def.mount(container));
       window.mkHydrateIcons(container);
+      const entry = moduleRegistry[moduleId];
+      if (entry && entry.disabled) setViewOff(def.id, true);
+      window.dispatchEvent(new CustomEvent('mk-view-mounted', { detail: { id: def.id, module: moduleId } }));
+      if (state.currentView === def.id) {
+        // The tab was opened before its script loaded: show it now.
+        container.classList.remove('hidden');
+        $('#pageTitle').textContent = def.title;
+        $('#pageSubtitle').textContent = def.subtitle || '';
+        if (def.onShow) safe(() => def.onShow());
+        window.dispatchEvent(new CustomEvent('mk-view-shown', { detail: { id: def.id } }));
+      }
       return container;
     },
     /** Append a section element to an existing view ("dashboard" or "audio"). */
@@ -1852,18 +2272,20 @@
         const i = moduleActions.findIndex((m) => m.type === a.type && m.target === a.target);
         if (i >= 0) moduleActions[i] = a; else moduleActions.push(a);
       });
+      new Set(list.map((a) => moduleOfType(a.type))).forEach(saveActionCache);
       if (modal.open) renderModuleActions();
       renderBindings();
     },
     /** Every action modules registered: [{ type, target, label, icon, group, description, hidden }]. */
     listActions() {
-      return moduleActions.map((a) => Object.assign({}, a));
+      return moduleActions.map((a) => { const copy = Object.assign({}, a); delete copy.cached; return copy; });
     },
     /** Remove module actions of a type (optionally only some targets). */
     unregisterActions(type, targets) {
       for (let i = moduleActions.length - 1; i >= 0; i--) {
         if (moduleActions[i].type === type && (!targets || targets.includes(moduleActions[i].target))) moduleActions.splice(i, 1);
       }
+      saveActionCache(moduleOfType(type));
       if (modal.open) renderModuleActions();
     },
     /** Open the shortcut editor on a macro keyboard with an action preset: { type, target, label, name }. */
@@ -1898,12 +2320,104 @@
       return `${v.toFixed(i === 0 ? 0 : digits)} ${units[i]}`;
     },
     /** Image tag with icon fallback, like the shortcut logos. */
-    img: imgHtml
+    img: imgHtml,
+    /** Current theme: { mode: 'light' | 'dark' | 'system', resolved: 'light' | 'dark' }. Listen to window "mk-theme". */
+    get theme() { return { mode: theme.mode, resolved: theme.resolved }; },
+    /** Switch theme ('light', 'dark' or 'system') and save it in the app settings. */
+    setTheme,
+    /** Read a design token from CSS, e.g. MK.cssVar('--primary'). Use it for canvas/SVG colours. */
+    cssVar,
+    /** Run fn now and again whenever the theme changes (for charts). Returns an unsubscribe function. */
+    onTheme(fn) {
+      const handler = (event) => safe(() => fn(event.detail));
+      window.addEventListener('mk-theme', handler);
+      safe(() => fn({ theme: theme.resolved, mode: theme.mode }));
+      return () => window.removeEventListener('mk-theme', handler);
+    },
+
+    /* ----- Command palette, lazy loading, performance ----- */
+
+    /**
+     * Add entries to the command palette (Ctrl+K): { id, title, subtitle, keywords, icon, view, run, section }.
+     * id must be unique (prefix it with your module id). Enter calls run(); without run it opens `view`.
+     * Pass an array to add several. Re-registering an id replaces it. Returns a function that removes them.
+     */
+    registerSearch(entry) {
+      const list = (Array.isArray(entry) ? entry : [entry]).filter((e) => e && e.id && e.title);
+      list.forEach((e) => searchEntries.set(String(e.id), Object.assign({}, e)));
+      window.dispatchEvent(new CustomEvent('mk-search-changed'));
+      return () => {
+        list.forEach((e) => searchEntries.delete(String(e.id)));
+        window.dispatchEvent(new CustomEvent('mk-search-changed'));
+      };
+    },
+    /** Remove palette entries by id, or all ids starting with a prefix that ends in "*" (e.g. "launcher.*"). */
+    unregisterSearch(id) {
+      const s = String(id || '');
+      Array.from(searchEntries.keys()).forEach((k) => { if (s.endsWith('*') ? k.startsWith(s.slice(0, -1)) : k === s) searchEntries.delete(k); });
+      window.dispatchEvent(new CustomEvent('mk-search-changed'));
+    },
+    /** Entries added with registerSearch (copies). */
+    listSearch() { return Array.from(searchEntries.values()).map((e) => Object.assign({}, e)); },
+    /** Every view: [{ id, title, subtitle, icon, group, order, hidden, loaded, off, module }]. */
+    listViews() {
+      return Object.entries(views).map(([id, info]) => {
+        const nav = document.querySelector(`.nav-item[data-view="${CSS.escape(id)}"]`);
+        const el = viewElement(id);
+        const moduleId = id === 'dashboard' || id === 'audio' ? null : ((el && el.dataset.module) || id);
+        const entry = moduleId && moduleRegistry[moduleId];
+        return {
+          id,
+          title: info.title,
+          subtitle: info.subtitle || '',
+          icon: info.icon || (id === 'dashboard' ? 'layout-dashboard' : id === 'audio' ? 'audio-lines' : 'box'),
+          group: nav && nav.closest('#navBottom') ? 'bottom' : ((nav && nav.dataset.group) || 'main'),
+          order: nav ? Number(nav.dataset.order) : 50,
+          hidden: Boolean(nav && nav.classList.contains('hidden')),
+          loaded: !info.placeholder,
+          off: Boolean(entry && entry.disabled),
+          module: moduleId
+        };
+      });
+    },
+    /** Opens a view, loading its module first if needed. Resolves with the view's element. */
+    openView,
+    /** Loads a module's page script now (normally done when its tab first opens). Resolves true when loaded. */
+    loadModule,
+    /** Page-side module info: [{ id, loaded, eager, disabled, running, loadMs, manifest, scripts }]. */
+    listModules() {
+      return Object.values(moduleRegistry).map((e) => ({
+        id: e.id, loaded: e.loaded, eager: e.eager, disabled: e.disabled, running: e.running,
+        loadMs: e.loadMs || 0, manifest: Object.assign({}, e.manifest), scripts: e.scripts.slice()
+      }));
+    },
+    /** True when tabs load only when first opened (Settings > Performance). */
+    get lazyLoading() { return perf.lazy; },
+    /** The last app settings from the host, or null until they arrive. */
+    get appSettings() { return state.appSettings; },
+    /** Runs an action now, like a macro key tap: { type, target, label }. Failures show as a toast. */
+    runAction(action) { send('runAction', { type: action.type, target: action.target || '', label: action.label || '' }); },
+    /** Opens the shortcut editor on a saved shortcut (binding id). */
+    editBinding(id) {
+      const binding = state.bindings.find((b) => b.id === id);
+      const device = binding && state.devices.find((d) => d.hardwareId === binding.hardwareId);
+      if (binding && device) openBindingModal(device, binding);
+    },
+    /** True while the shortcut editor or another dashboard dialog has the keyboard. */
+    get dialogOpen() {
+      return modal.open || comboRecording || !$('#detectOverlay').classList.contains('hidden') || !$('#soundEditor').classList.contains('hidden');
+    }
   };
+
 
   /* ---------- event wiring ---------- */
 
   window.mkHydrateIcons();
+
+  applyTheme(theme.mode);
+  $$('#themeToggle [data-theme-mode]').forEach((button) => button.addEventListener('click', () => setTheme(button.dataset.themeMode)));
+  setSidebarCollapsed(document.documentElement.classList.contains('sidebar-collapsed'));
+  $('#sidebarCollapseBtn').addEventListener('click', () => setSidebarCollapsed(!document.documentElement.classList.contains('sidebar-collapsed')));
 
   $('#pauseBtn').addEventListener('click', () => send('setPaused', { paused: !state.paused }));
   $('#minimizeBtn').addEventListener('click', () => send('minimize', {}));

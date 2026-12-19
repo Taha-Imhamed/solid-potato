@@ -139,6 +139,9 @@ public sealed class BridgeApi : IDisposable
                 case "testAction":
                     TestAction(payload);
                     break;
+                case "runAction":
+                    TestAction(payload, quiet: true);
+                    break;
                 case "pickFile":
                     PickFile(GetString(payload, "kind"));
                     break;
@@ -167,6 +170,10 @@ public sealed class BridgeApi : IDisposable
                     break;
                 case "setDefaultOutput":
                     AudioCall(a => a.SetDefaultDevice(GetString(payload, "id")), "Sound output changed.");
+                    break;
+                case "setDefaultInput":
+                    // Same Windows call: the endpoint id says whether it is a speaker or a microphone.
+                    AudioCall(a => a.SetDefaultDevice(GetString(payload, "id")), "Microphone changed.");
                     break;
                 case "setMute":
                     AudioCall(a => a.SetMute(GetString(payload, "id"), GetBool(payload, "mute")), null);
@@ -303,17 +310,50 @@ public sealed class BridgeApi : IDisposable
         };
     }
 
-    /// <summary>The module scripts in wwwroot/modules, so the page can load them.</summary>
+    /// <summary>
+    /// The module scripts in wwwroot/modules, so the page can load them, plus what lazy loading needs:
+    /// optional per-module manifests (modules/&lt;id&gt;.manifest.json), the modules the user turned off
+    /// and the performance setting.
+    /// </summary>
     private void SendModuleList()
     {
         string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "wwwroot", "modules");
-        var scripts = System.IO.Directory.Exists(dir)
+        bool exists = System.IO.Directory.Exists(dir);
+        var scripts = exists
             ? System.IO.Directory.GetFiles(dir, "*.js").Select(f => System.IO.Path.GetFileNameWithoutExtension(f)).OrderBy(n => n).ToArray()
             : Array.Empty<string>();
-        var styles = System.IO.Directory.Exists(dir)
-            ? System.IO.Directory.GetFiles(dir, "*.css").Select(f => System.IO.Path.GetFileNameWithoutExtension(f)).ToArray()
+        var styles = exists
+            ? System.IO.Directory.GetFiles(dir, "*.css").Select(f => System.IO.Path.GetFileNameWithoutExtension(f)).OrderBy(n => n).ToArray()
             : Array.Empty<string>();
-        Post("modules", new { scripts, styles, elevated = ModuleHost.Elevated, errors = _modules.StartErrors });
+        var manifests = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        if (exists)
+        {
+            foreach (string file in System.IO.Directory.GetFiles(dir, "*.manifest.json"))
+            {
+                try
+                {
+                    string id = System.IO.Path.GetFileName(file)[..^".manifest.json".Length];
+                    using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(file));
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object) manifests[id] = doc.RootElement.Clone();
+                }
+                catch
+                {
+                    // A broken manifest falls back to the built-in defaults (load at start).
+                }
+            }
+        }
+        Post("modules", new
+        {
+            scripts,
+            styles,
+            manifests,
+            running = _modules.ModuleIds.ToArray(),
+            disabled = _modules.DisabledModules,
+            lazy = _modules.LazyLoad,
+            version = typeof(BridgeApi).Assembly.GetName().Version?.ToString() ?? "1",
+            elevated = ModuleHost.Elevated,
+            errors = _modules.StartErrors
+        });
     }
 
     /// <summary>Sends a message to the page (UI thread).</summary>
@@ -539,7 +579,8 @@ public sealed class BridgeApi : IDisposable
         _service.UpdateConfiguration(_config);
     }
 
-    private void TestAction(JsonElement payload)
+    /// <summary>Runs an action as a key tap. "quiet" (the command palette) only reports failures.</summary>
+    private void TestAction(JsonElement payload, bool quiet = false)
     {
         if (payload.ValueKind != JsonValueKind.Object)
         {
@@ -555,7 +596,14 @@ public sealed class BridgeApi : IDisposable
         };
 
         bool ok = ActionExecutor.Run(action, out string? error);
-        PostToast(ok ? "Test executed." : "Test failed: " + error, ok ? "success" : "error");
+        if (quiet)
+        {
+            if (!ok) PostToast((string.IsNullOrEmpty(action.Label) ? "Action" : action.Label) + " failed: " + error, "error");
+        }
+        else
+        {
+            PostToast(ok ? "Test executed." : "Test failed: " + error, ok ? "success" : "error");
+        }
 
         // A test is a short key tap: let go after a moment, so hold actions
         // (push-to-talk, Discord PTT) don't stay held down.

@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "streaming", "title": "Streaming", "subtitle": "OBS control, overlays for browser sources and Twitch chat", "icon": "radio", "order": 38 },
+  "title": "Streaming",
+  "icon": "radio",
+  "description": "OBS control over obs-websocket v5, now playing / keys / chat overlays for OBS browser sources, and read-only Twitch chat."
+}

@@ -1,0 +1,7 @@
+{
+  "eager": true,
+  "view": { "id": "clipboard", "title": "Clipboard", "subtitle": "History, pinned snippets and a quick paste popup", "icon": "clipboard", "order": 12 },
+  "title": "Clipboard",
+  "icon": "clipboard",
+  "description": "Clipboard history (encrypted), snippets you can paste with a key, and a quick paste popup. Loads at start so snippet keys and the palette work before the tab opens."
+}

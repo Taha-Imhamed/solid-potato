@@ -10,7 +10,7 @@
 
 .ap-mixer { display: flex; flex-direction: column; gap: 12px; }
 .ap-device { border-radius: var(--radius); border: 1px solid var(--border-soft); background: var(--surface-2); overflow: hidden; }
-.ap-device.is-default { border-color: rgba(108, 123, 255, 0.28); }
+.ap-device.is-default { border-color: color-mix(in srgb, var(--primary) 28%, transparent); }
 .ap-device-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; min-width: 0; }
 .ap-device + .ap-device { margin-top: 0; }
 .ap-device-head strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -40,7 +40,7 @@
 .ap-rule-badge { flex: none; padding: 2px 7px; font-size: 10px; }
 .ap-app-sub { display: block; margin-top: 1px; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-peak { height: 4px; margin-top: 6px; border-radius: 4px; background: var(--surface-3); overflow: hidden; max-width: 260px; }
-.ap-peak > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--green)); transition: width 0.09s linear; }
+.ap-peak > span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width 0.09s linear; }
 .ap-peak > span.hot { background: linear-gradient(90deg, var(--green), var(--amber)); }
 .ap-app.is-idle .ap-app-name strong { color: var(--muted); }
 .ap-app.is-muted .ap-vol .range { filter: grayscale(1) opacity(0.55); }
@@ -83,11 +83,11 @@
 .ap-ptt-text strong { display: block; font: 650 18px/1.2 var(--font-display); }
 .ap-ptt-text span { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
 
-.ap-ptt-status[data-mode="live"] { border-color: rgba(61, 220, 151, 0.4); background: linear-gradient(135deg, var(--green-soft), transparent 70%); }
-.ap-ptt-status[data-mode="live"] .ap-ptt-orb { color: #08130e; background: var(--green); box-shadow: 0 0 0 6px var(--green-soft); }
+.ap-ptt-status[data-mode="live"] { border-color: color-mix(in srgb, var(--success) 40%, transparent); background: linear-gradient(135deg, var(--green-soft), transparent 70%); }
+.ap-ptt-status[data-mode="live"] .ap-ptt-orb { color: var(--primary-contrast); background: var(--primary); box-shadow: 0 0 0 6px var(--green-soft); }
 .ap-ptt-status[data-mode="live"] .ap-ptt-orb::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--green); animation: ap-ring 1.4s ease-out infinite; }
 .ap-ptt-status[data-mode="live"] strong { color: var(--green); }
-.ap-ptt-status[data-mode="muted"] { border-color: rgba(242, 107, 107, 0.3); background: linear-gradient(135deg, var(--red-soft), transparent 70%); }
+.ap-ptt-status[data-mode="muted"] { border-color: color-mix(in srgb, var(--danger) 30%, transparent); background: linear-gradient(135deg, var(--red-soft), transparent 70%); }
 .ap-ptt-status[data-mode="muted"] .ap-ptt-orb { color: var(--red); background: var(--red-soft); }
 .ap-ptt-status[data-mode="muted"] strong { color: var(--red); }
 .ap-ptt-status[data-mode="open"] .ap-ptt-orb { color: var(--green); background: var(--green-soft); }
@@ -112,14 +112,14 @@
 
 /* ============ Mic effects ============ */
 
-.ap-hear.on { color: var(--green); border-color: rgba(61, 220, 151, 0.4); background: var(--green-soft); }
+.ap-hear.on { color: var(--green); border-color: color-mix(in srgb, var(--success) 40%, transparent); background: var(--green-soft); }
 
 .ap-level { display: grid; grid-template-columns: auto minmax(120px, 1fr) 52px 96px; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--border-soft); background: var(--surface-2); margin-bottom: 20px; }
 .ap-level-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .ap-level-label .ic { width: 15px; height: 15px; color: var(--accent-text); }
 .ap-level-bar { position: relative; height: 8px; border-radius: 6px; background: var(--surface-3); }
-.ap-level-bar > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--green) 70%, var(--amber)); transition: width 0.1s linear; }
-.ap-level-bar > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--text); opacity: 0.8; box-shadow: 0 0 0 2px rgba(11, 13, 18, 0.6); }
+.ap-level-bar > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--success), var(--success) 70%, var(--amber)); transition: width 0.1s linear; }
+.ap-level-bar > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--text); opacity: 0.8; box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface-1) 70%, transparent); }
 .ap-level-value { font-size: 11.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .ap-gate { justify-content: center; }
 
@@ -161,7 +161,7 @@
 .ap-preset:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-3); }
 .ap-preset.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: 0 0 0 1px var(--accent-line); }
 .ap-preset-icon { width: 30px; height: 30px; margin-bottom: 4px; border-radius: 8px; display: grid; place-items: center; color: var(--accent-text); background: var(--surface-3); }
-.ap-preset.on .ap-preset-icon { color: #fff; background: linear-gradient(140deg, var(--accent), var(--accent-2)); }
+.ap-preset.on .ap-preset-icon { color: var(--primary-contrast); background: var(--primary); }
 .ap-preset-icon .ic { width: 16px; height: 16px; }
 .ap-preset-name { font-size: 12.5px; font-weight: 650; }
 .ap-preset-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -194,7 +194,7 @@
 /* ============ Shared meter ============ */
 
 .ap-meter { position: relative; flex: 1; height: 8px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
-.ap-meter > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--green) 75%); transition: width 0.08s linear; }
+.ap-meter > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit; background: var(--primary); transition: width 0.08s linear; }
 .ap-meter > span.hot { background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red)); }
 
 /* ============ App recorder ============ */
@@ -237,7 +237,7 @@
   padding: 20px 18px; border-radius: var(--radius); border: 1px solid var(--border-soft);
   background: radial-gradient(120% 90% at 50% 0%, var(--surface-3), var(--surface-2) 70%); transition: border-color 0.2s ease, background 0.2s ease;
 }
-.ap-rec-panel[data-state="recording"] { border-color: rgba(242, 107, 107, 0.4); background: radial-gradient(120% 90% at 50% 0%, var(--red-soft), var(--surface-2) 70%); }
+.ap-rec-panel[data-state="recording"] { border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: radial-gradient(120% 90% at 50% 0%, var(--red-soft), var(--surface-2) 70%); }
 .ap-rec-btn {
   position: relative; width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; padding: 0;
   border: 2px solid var(--border-strong); background: var(--surface); transition: 0.15s ease;
@@ -284,7 +284,7 @@
 .ap-mt-grid { display: grid; grid-template-columns: minmax(240px, 0.75fr) minmax(320px, 1.25fr); gap: 18px; align-items: stretch; }
 .ap-mt-setup { display: flex; flex-direction: column; gap: 14px; justify-content: center; }
 .ap-mt-stage { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: var(--radius); border: 1px solid var(--border-soft); background: var(--surface-2); transition: border-color 0.2s ease, background 0.2s ease; }
-.ap-mt-stage[data-state="recording"] { border-color: rgba(242, 107, 107, 0.35); background: linear-gradient(135deg, var(--red-soft), var(--surface-2) 60%); }
+.ap-mt-stage[data-state="recording"] { border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: linear-gradient(135deg, var(--red-soft), var(--surface-2) 60%); }
 .ap-mt-stage[data-state="playing"] { border-color: var(--accent-line); background: linear-gradient(135deg, var(--accent-soft), var(--surface-2) 60%); }
 .ap-mt-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .ap-mt-btn {
@@ -314,9 +314,9 @@
 .ap-mt-scale span:nth-child(5) { right: 0; left: auto; transform: none; }
 .ap-mt-bar { position: relative; height: 14px; border-radius: 7px; background: var(--surface-3); overflow: hidden; }
 .ap-mt-zone { position: absolute; top: 0; bottom: 0; pointer-events: none; }
-.ap-mt-zone.good { left: 58.3%; width: 31.7%; background: rgba(61, 220, 151, 0.1); border-left: 1px dashed rgba(61, 220, 151, 0.35); }
-.ap-mt-zone.hot { left: 98.3%; right: 0; background: rgba(242, 107, 107, 0.3); }
-.ap-mt-bar > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: 1; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--green) 75%, var(--amber)); transition: width 0.07s linear; }
+.ap-mt-zone.good { left: 58.3%; width: 31.7%; background: color-mix(in srgb, var(--success) 10%, transparent); border-left: 1px dashed color-mix(in srgb, var(--success) 35%, transparent); }
+.ap-mt-zone.hot { left: 98.3%; right: 0; background: color-mix(in srgb, var(--danger) 30%, transparent); }
+.ap-mt-bar > span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: 1; border-radius: inherit; background: linear-gradient(90deg, var(--success), var(--success) 75%, var(--amber)); transition: width 0.07s linear; }
 .ap-mt-bar > span.hot { background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red)); }
 .ap-mt-bar > i { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; margin-left: -1px; left: 0; background: var(--text); opacity: 0.85; transition: left 0.07s linear; }
 .ap-mt-bar > i.hot { background: var(--red); }
@@ -334,7 +334,7 @@
 
 .ap-duck { margin: 18px 0 16px; border-radius: var(--radius); border: 1px solid var(--border-soft); background: var(--surface-2); transition: border-color 0.2s ease, background 0.2s ease; }
 .ap-duck.on { border-color: var(--accent-line); }
-.ap-duck.active { border-color: rgba(61, 220, 151, 0.45); background: linear-gradient(135deg, var(--green-soft), var(--surface-2) 55%); }
+.ap-duck.active { border-color: color-mix(in srgb, var(--success) 45%, transparent); background: linear-gradient(135deg, var(--green-soft), var(--surface-2) 55%); }
 .ap-duck-head { display: flex; align-items: center; gap: 12px; padding: 11px 14px; }
 .ap-duck-icon { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; color: var(--muted); background: var(--surface-3); }
 .ap-duck.on .ap-duck-icon { color: var(--accent-text); background: var(--accent-soft); }

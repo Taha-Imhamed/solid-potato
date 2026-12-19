@@ -1,0 +1,68 @@
+/* Clipboard view (wwwroot/modules/clipboard.js). Host module: Modules/Clipboard/ClipboardModule.cs. Theme tokens only. */
+
+.clip-notice { margin-bottom: var(--space-4); }
+
+.clip-toolbar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.clip-search { position: relative; flex: 1 1 240px; min-width: 200px; max-width: 420px; display: flex; align-items: center; }
+.clip-search .ic { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--dim); pointer-events: none; }
+.clip-search .input { width: 100%; padding-left: 34px; }
+.clip-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.clip-pause { display: inline-flex; align-items: center; gap: var(--space-2); margin-right: var(--space-2); font-size: var(--text-sm); font-weight: 550; color: var(--muted); }
+
+.clip-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: var(--space-4); align-items: start; }
+.clip-side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+@media (max-width: 1100px) { .clip-grid { grid-template-columns: 1fr; } }
+
+/* ---------- History ---------- */
+.clip-history { overflow: hidden; }
+.clip-list { max-height: calc(100vh - 290px); min-height: 220px; overflow-y: auto; }
+.clip-empty { margin: var(--space-4); }
+.clip-row { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-bottom: 1px solid var(--border-soft); cursor: pointer; min-width: 0; outline: none; }
+.clip-row:last-child { border-bottom: 0; }
+.clip-row:hover, .clip-row:focus-visible { background: var(--surface-2); }
+.clip-row:focus-visible { box-shadow: inset 0 0 0 2px var(--primary-line); }
+.clip-row.pinned { background: color-mix(in srgb, var(--primary) 4%, transparent); }
+.clip-row.pinned:hover { background: var(--primary-soft); }
+.clip-kind { width: 34px; height: 34px; }
+.clip-kind .ic { width: 17px; height: 17px; }
+.clip-thumb { width: 52px; height: 40px; flex: none; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; }
+.clip-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip-main { flex: 1; min-width: 0; }
+.clip-text { font-size: var(--text-base); line-height: 1.45; color: var(--text); white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.clip-text.is-link { color: var(--primary-text); }
+.clip-meta { display: flex; align-items: center; gap: var(--space-2); margin-top: 4px; font-size: var(--text-xs); color: var(--dim); min-width: 0; white-space: nowrap; }
+.clip-meta .badge { padding: 1px 7px; }
+.clip-source { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.clip-source img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.clip-actions { display: flex; align-items: center; gap: 2px; flex: none; opacity: 0; transition: opacity 0.12s ease; }
+.clip-row:hover .clip-actions, .clip-row:focus-within .clip-actions, .clip-snippet:hover .clip-actions, .clip-snippet:focus-within .clip-actions { opacity: 1; }
+.clip-actions .icon-btn { width: 28px; height: 28px; }
+.clip-actions .icon-btn .ic { width: 15px; height: 15px; }
+.clip-actions .icon-btn.clip-on { color: var(--primary-text); opacity: 1; }
+.clip-row.pinned .clip-actions { opacity: 1; }
+.clip-row.pinned .clip-actions .icon-btn:not(.clip-on) { opacity: 0; }
+.clip-row.pinned:hover .clip-actions .icon-btn { opacity: 1; }
+
+/* ---------- Snippets ---------- */
+.clip-snippets { padding-top: var(--space-2); }
+.clip-snippet-list { display: flex; flex-direction: column; }
+.clip-snippet { display: flex; align-items: center; gap: var(--space-2); padding: 10px 0; border-bottom: 1px solid var(--border-soft); min-width: 0; }
+.clip-snippet:last-child { border-bottom: 0; }
+.clip-snippet-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.clip-snippet-main strong { font-size: var(--text-base); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-snippet-main > span { font-size: var(--text-xs); color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-snippet-form { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); }
+.clip-form-buttons { justify-content: flex-end; }
+.clip-hint { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--dim); line-height: 1.5; }
+.clip-hint .ic { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
+
+/* ---------- Settings ---------- */
+.clip-settings { padding-top: var(--space-1); }
+.clip-settings .setting-row span { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--muted); line-height: 1.45; }
+.clip-hotkey-row { display: flex; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.clip-hotkey-row .input { flex: 1; min-width: 0; }
+#clipHotkeyStatus .status-line { margin: 0 0 var(--space-2); font-size: var(--text-sm); line-height: 1.45; }
+.clip-num { width: 76px; height: 28px; text-align: right; display: inline-block; padding: 0 8px; }
+.clip-settings .setting-row span .clip-num { width: 56px; height: 24px; margin: 0 3px; }
+.clip-ignore { margin-top: var(--space-3); }
+.clip-ignore textarea { min-height: 64px; font-size: var(--text-sm); }

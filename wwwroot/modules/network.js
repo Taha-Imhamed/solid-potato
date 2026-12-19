@@ -175,8 +175,8 @@
     const area = (d) => (d ? `${d} L ${w} ${h} L ${(w - (data.length - 1) * (w / (n - 1))).toFixed(1)} ${h} Z` : '');
     svg.innerHTML = `
       <defs>
-        <linearGradient id="netGradDown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--teal)" stop-opacity="0.35"/><stop offset="1" stop-color="var(--teal)" stop-opacity="0"/></linearGradient>
-        <linearGradient id="netGradUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity="0.3"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient>
+        <linearGradient id="netGradDown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart-1)" stop-opacity="0.3"/><stop offset="1" stop-color="var(--chart-1)" stop-opacity="0"/></linearGradient>
+        <linearGradient id="netGradUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--chart-2)" stop-opacity="0.22"/><stop offset="1" stop-color="var(--chart-2)" stop-opacity="0"/></linearGradient>
       </defs>
       ${[0.25, 0.5, 0.75].map((f) => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" class="net-grid"/>`).join('')}
       <path d="${area(down)}" fill="url(#netGradDown)"/>
@@ -208,7 +208,7 @@
       return `<circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="1.6" class="net-tick"/><text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" class="net-tick-label">${v}</text>`;
     }).join('');
     return `<svg viewBox="0 0 220 200" class="net-gauge-svg">
-      <defs><linearGradient id="netGaugeGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--teal)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
+      <defs><linearGradient id="netGaugeGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="var(--primary)"/><stop offset="1" stop-color="var(--primary-hover)"/></linearGradient></defs>
       <path d="${arc}" class="net-gauge-track" pathLength="100"/>
       <path d="${arc}" class="net-gauge-arc" id="netGaugeArc" pathLength="100" stroke-dasharray="0 1000" style="opacity:0"/>
       ${ticks}

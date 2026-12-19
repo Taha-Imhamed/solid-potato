@@ -1,0 +1,6 @@
+/* Syncthing space. Shared layout comes from the apps kit (apx-*, injected by the JS); colours only from theme tokens. */
+.st-meter { margin-top: 6px; height: 4px; max-width: 260px; }
+.st-myid { padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-soft); }
+.st-root .card-foot .hint { margin: 6px 0 0; }
+.st-root .apx-note .btn { margin-left: auto; flex: none; }
+.st-root .card-foot { display: block; }

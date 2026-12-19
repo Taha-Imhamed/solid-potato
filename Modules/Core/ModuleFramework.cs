@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Security.Principal;
@@ -60,6 +61,42 @@ public sealed class ModuleContext
 
     public bool IsElevated => ModuleHost.Elevated;
 
+    /// <summary>The host, for the core app module (module list, turning modules on and off).</summary>
+    internal ModuleHost Host => _host;
+
+    // ----- Window visibility (performance) -----
+
+    /// <summary>
+    /// Raised on the UI thread when the dashboard window is shown (true) or hidden to the tray or
+    /// minimized (false). Use it to slow down polling: check <see cref="ShouldThrottle"/>, which is
+    /// true only while the window is hidden and the user turned on "Pause background work when the
+    /// window is hidden" (Settings &gt; Performance). The event is also raised when that option changes.
+    /// </summary>
+    public event Action<bool>? WindowVisibleChanged;
+
+    /// <summary>True while the dashboard window is on screen (shown and not minimized).</summary>
+    public bool IsWindowVisible => _host.WindowVisible;
+
+    /// <summary>The user's "Pause background work when the window is hidden" option.</summary>
+    public bool PauseBackgroundWhenHidden => _host.PauseBackgroundWhenHidden;
+
+    /// <summary>True when the module should do as little background work as it can (window hidden and the option on).</summary>
+    public bool ShouldThrottle => _host.PauseBackgroundWhenHidden && !_host.WindowVisible;
+
+    internal void RaiseWindowVisibleChanged(bool visible)
+    {
+        var handlers = WindowVisibleChanged;
+        if (handlers == null) return;
+        foreach (Action<bool> handler in handlers.GetInvocationList())
+        {
+            try { handler(visible); }
+            catch { /* A module's handler must never break the others. */ }
+        }
+    }
+
+    /// <summary>Adds an item to the tray icon's menu (above "Exit"). UI thread.</summary>
+    public void AddTrayMenuItem(string text, Action onClick) => _host.AddTrayItem?.Invoke(text, onClick);
+
     /// <summary>Reads this module's settings (a fresh T if none are stored yet).</summary>
     public T GetSettings<T>() where T : new()
     {
@@ -103,8 +140,16 @@ public sealed class ModuleContext
     /// Adds a macro-key action type. Handlers run on the keyboard thread: return quickly and
     /// offload slow work with Task.Run. Return null on success or an error message.
     /// </summary>
-    public void RegisterAction(string type, Func<string, string?> press, Func<string, string?>? release = null) =>
-        ActionExecutor.Register(type, press, release);
+    public void RegisterAction(string type, Func<string, string?> press, Func<string, string?>? release = null)
+    {
+        // A module the user turns off (Settings > Performance) keeps its registrations, but its
+        // actions do nothing until it is turned on again.
+        string id = ModuleId;
+        ModuleHost host = _host;
+        ActionExecutor.Register(type,
+            target => host.IsRunning(id) ? press(target) : $"This feature is turned off (Settings > Performance > {id}).",
+            release == null ? null : target => host.IsRunning(id) ? release(target) : null);
+    }
 
     /// <summary>Runs a saved shortcut by id, as if its key had been pressed.</summary>
     public string? RunBinding(string bindingId)
@@ -184,6 +229,9 @@ public sealed class ModuleHost : IDisposable
         _post = post;
         _notify = notify;
         _showDashboard = showDashboard;
+
+        window.IsVisibleChanged += (_, _) => UpdateWindowVisible();
+        window.StateChanged += (_, _) => UpdateWindowVisible();
     }
 
     internal Window Window { get; }
@@ -200,8 +248,110 @@ public sealed class ModuleHost : IDisposable
 
     public IEnumerable<string> ModuleIds => _modules.Keys;
 
+    // ----- Turning modules on and off (Settings > Performance) -----
+
+    /// <summary>Modules the user cannot turn off.</summary>
+    public static readonly IReadOnlySet<string> LockedModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "app" };
+
+    /// <summary>What the host knows about one module, for Settings &gt; Performance.</summary>
+    public sealed class ModuleInfo
+    {
+        public string Id { get; init; } = "";
+        /// <summary>"running", "off" (turned off by the user) or "failed".</summary>
+        public string State { get; set; } = "off";
+        public bool Locked { get; init; }
+        /// <summary>Time Start() took on the UI thread, in milliseconds.</summary>
+        public double StartMs { get; set; }
+        /// <summary>Bytes allocated on the UI thread during Start() (a cheap memory hint).</summary>
+        public long StartAllocBytes { get; set; }
+        public string? Error { get; set; }
+    }
+
+    private readonly Dictionary<string, Type> _types = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ModuleInfo> _info = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ModuleContext> _contexts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _disabled = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Running module ids, readable from the keyboard thread (replaced, never mutated).</summary>
+    private volatile HashSet<string> _runningIds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every module found, in a stable order, with its state.</summary>
+    public IReadOnlyList<ModuleInfo> ModuleList => _info.Values.OrderBy(i => i.Id, StringComparer.Ordinal).ToList();
+
+    /// <summary>Ids of modules the user turned off.</summary>
+    public IReadOnlyCollection<string> DisabledModules => _disabled.ToList();
+
+    /// <summary>True when the module is started (thread-safe; used by action handlers on the keyboard thread).</summary>
+    public bool IsRunning(string id) => _runningIds.Contains(id);
+
+    /// <summary>Page loads module scripts only when their tab is first opened (Settings &gt; Performance).</summary>
+    public bool LazyLoad { get; set; } = true;
+
+    /// <summary>True once the page has loaded (modules started later get OnPageReady at once).</summary>
+    public bool PageIsReady { get; private set; }
+
+    /// <summary>Set by the main window: adds a tray menu item.</summary>
+    public Action<string, Action>? AddTrayItem { get; set; }
+
+    /// <summary>Set by the main window: exits the app cleanly (tray icon, modules, interception).</summary>
+    public Action? ExitApp { get; set; }
+
+    // ----- Window visibility -----
+
+    private bool _windowVisible;
+    private bool _pauseWhenHidden;
+
+    /// <summary>True while the window is shown and not minimized.</summary>
+    public bool WindowVisible => _windowVisible;
+
+    /// <summary>The "Pause background work when the window is hidden" option. Setting it notifies modules.</summary>
+    public bool PauseBackgroundWhenHidden
+    {
+        get => _pauseWhenHidden;
+        set
+        {
+            if (_pauseWhenHidden == value) return;
+            _pauseWhenHidden = value;
+            RaiseWindowVisible();
+        }
+    }
+
+    private void UpdateWindowVisible()
+    {
+        bool visible = Window.IsVisible && Window.WindowState != WindowState.Minimized;
+        if (visible == _windowVisible) return;
+        _windowVisible = visible;
+        RaiseWindowVisible();
+    }
+
+    private void RaiseWindowVisible()
+    {
+        foreach (var context in _contexts.Values.ToList()) context.RaiseWindowVisibleChanged(_windowVisible);
+    }
+
+    /// <summary>Reads app.disabledModules from config.json before any module starts.</summary>
+    private void ReadDisabledModules()
+    {
+        _disabled.Clear();
+        try
+        {
+            if (Config.Modules.TryGetValue("app", out var app) && app.ValueKind == JsonValueKind.Object
+                && app.TryGetProperty("disabledModules", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in list.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } id && !LockedModules.Contains(id)) _disabled.Add(id);
+                }
+            }
+        }
+        catch
+        {
+            // A damaged setting starts everything.
+        }
+    }
+
     public void StartAll()
     {
+        ReadDisabledModules();
         var types = Assembly.GetExecutingAssembly().GetTypes()
             .Where(t => typeof(IAppModule).IsAssignableFrom(t) && t is { IsClass: true, IsAbstract: false })
             .OrderBy(t => t.FullName, StringComparer.Ordinal);
@@ -212,9 +362,15 @@ public sealed class ModuleHost : IDisposable
             try
             {
                 module = (IAppModule)Activator.CreateInstance(type)!;
-                if (_modules.ContainsKey(module.Id)) throw new InvalidOperationException($"Duplicate module id '{module.Id}'.");
-                module.Start(new ModuleContext(this, module.Id));
-                _modules[module.Id] = module;
+                if (_types.ContainsKey(module.Id)) throw new InvalidOperationException($"Duplicate module id '{module.Id}'.");
+                _types[module.Id] = type;
+                if (_disabled.Contains(module.Id))
+                {
+                    // Turned off by the user: never started. Nothing was started, so nothing to dispose.
+                    _info[module.Id] = new ModuleInfo { Id = module.Id, State = "off" };
+                    continue;
+                }
+                StartModule(module);
             }
             catch (Exception ex)
             {
@@ -222,6 +378,80 @@ public sealed class ModuleHost : IDisposable
                 try { module?.Dispose(); } catch { }
             }
         }
+        PublishRunning();
+    }
+
+    /// <summary>Starts one module instance, timing it. Throws what Start throws (after recording it).</summary>
+    private void StartModule(IAppModule module)
+    {
+        string id = module.Id;
+        var context = new ModuleContext(this, id);
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            module.Start(context);
+        }
+        catch (Exception ex)
+        {
+            _info[id] = new ModuleInfo { Id = id, State = "failed", Locked = LockedModules.Contains(id), Error = ex.Message };
+            throw;
+        }
+        watch.Stop();
+        _modules[id] = module;
+        _contexts[id] = context;
+        _info[id] = new ModuleInfo
+        {
+            Id = id,
+            State = "running",
+            Locked = LockedModules.Contains(id),
+            StartMs = Math.Round(watch.Elapsed.TotalMilliseconds, 1),
+            StartAllocBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - allocBefore)
+        };
+    }
+
+    private void PublishRunning() => _runningIds = new HashSet<string>(_modules.Keys, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Turns a module on (starts a fresh instance now) or off (disposes it now; its macro actions
+    /// do nothing until it is turned on). Returns null or an error. The caller saves the setting.
+    /// </summary>
+    public string? SetModuleEnabled(string id, bool enabled)
+    {
+        if (!_types.TryGetValue(id, out var type)) return $"Unknown module '{id}'.";
+        if (LockedModules.Contains(id)) return enabled ? null : "This part of the app can't be turned off.";
+
+        if (enabled)
+        {
+            _disabled.Remove(id);
+            if (_modules.ContainsKey(id)) return null;
+            IAppModule? module = null;
+            try
+            {
+                module = (IAppModule)Activator.CreateInstance(type)!;
+                StartModule(module);
+                PublishRunning();
+                if (PageIsReady) module.OnPageReady();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                try { module?.Dispose(); } catch { }
+                PublishRunning();
+                return ex.Message;
+            }
+        }
+
+        _disabled.Add(id);
+        if (_modules.Remove(id, out var running))
+        {
+            _contexts.Remove(id);
+            PublishRunning();
+            try { running.Dispose(); } catch { }
+        }
+        if (_info.TryGetValue(id, out var info)) { info.State = "off"; info.Error = null; }
+        else _info[id] = new ModuleInfo { Id = id, State = "off" };
+        return null;
     }
 
     /// <summary>Routes "&lt;id&gt;.&lt;name&gt;" messages. Returns false if no module owns the prefix.</summary>
@@ -244,7 +474,8 @@ public sealed class ModuleHost : IDisposable
 
     public void PageReady()
     {
-        foreach (var module in _modules.Values)
+        PageIsReady = true;
+        foreach (var module in _modules.Values.ToList())
         {
             try { module.OnPageReady(); }
             catch (Exception ex) { Post("toast", new { message = $"{module.Id}: {ex.Message}", kind = "error" }); }
@@ -266,5 +497,7 @@ public sealed class ModuleHost : IDisposable
             try { module.Dispose(); } catch { }
         }
         _modules.Clear();
+        _contexts.Clear();
+        PublishRunning();
     }
 }

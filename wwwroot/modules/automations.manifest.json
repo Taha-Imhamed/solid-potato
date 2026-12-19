@@ -1,0 +1,7 @@
+{
+  "eager": false,
+  "view": { "id": "automations", "title": "Automations", "subtitle": "When something happens, do something: apps, devices, time, power and network rules", "icon": "lightning", "order": 14 },
+  "title": "Automations",
+  "icon": "lightning",
+  "description": "\"When X, do Y\" rules: run any action when an app starts, a device connects, at a time, on battery, on a Wi-Fi network or when you are idle. The rules run even before this tab is opened."
+}

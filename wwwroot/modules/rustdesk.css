@@ -1,0 +1,12 @@
+/* RustDesk space. Shared layout comes from the apps kit (apx-*, injected by the JS); colours only from theme tokens. */
+.rd-safety { border-color: color-mix(in srgb, var(--warning) 40%, var(--border)); background: var(--warning-soft); }
+.rd-safety-inner { display: flex; gap: var(--space-4); align-items: flex-start; padding: var(--space-5); }
+.rd-safety-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--radius-lg); color: var(--warning-text); background: color-mix(in srgb, var(--warning) 16%, transparent); }
+.rd-safety-icon .ic, .rd-safety-icon svg { width: 20px; height: 20px; }
+.rd-safety h3 { margin: 0 0 6px; font-size: var(--text-md); font-weight: 650; color: var(--text); }
+.rd-safety ul { margin: 0; padding-left: 18px; color: var(--text); font-size: var(--text-sm); line-height: 1.6; }
+.rd-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--space-3); }
+.rd-recent .hint { margin: 0 4px 0 0; }
+.rd-recent .chip { cursor: pointer; }
+.rd-id { font-size: var(--text-2xl); font-weight: 650; letter-spacing: 1px; color: var(--text); user-select: text; }
+.rd-root .hint .mono { font-family: var(--font-mono); }

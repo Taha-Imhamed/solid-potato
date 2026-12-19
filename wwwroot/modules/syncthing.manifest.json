@@ -1,0 +1,13 @@
+{
+  "view": {
+    "id": "syncthing",
+    "title": "Syncthing",
+    "subtitle": "Keep folders in sync between your devices",
+    "icon": "arrows-clockwise",
+    "order": 60,
+    "group": "apps"
+  },
+  "title": "Syncthing",
+  "icon": "arrows-clockwise",
+  "description": "Start and stop Syncthing in the background, see folders, devices and speed, add folders. Installs the official Syncthing build."
+}

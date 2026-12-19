@@ -1,0 +1,13 @@
+{
+  "view": {
+    "id": "sharex",
+    "title": "ShareX",
+    "subtitle": "Screenshots, screen recording and capture tools",
+    "icon": "camera",
+    "order": 80,
+    "group": "apps"
+  },
+  "title": "ShareX",
+  "icon": "camera",
+  "description": "Region, window and full-screen captures, screen and GIF recording, OCR and more through ShareX. Installs the official portable build."
+}

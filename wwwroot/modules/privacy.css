@@ -1,0 +1,87 @@
+/* Ad block & Privacy view (wwwroot/modules/privacy.js). Host module: Modules/Privacy/PrivacyModule.cs.
+   Colours come only from the theme tokens in styles.css (light and dark). */
+
+#view-privacy .notice { margin-bottom: 12px; }
+.prv-card-head { padding: 14px 18px; flex-wrap: wrap; }
+.prv-card-head .card-icon { width: 32px; height: 32px; }
+.prv-card-head .card-icon .ic { width: 18px; height: 18px; }
+.prv-loading { display: flex; align-items: center; gap: 10px; padding: 18px; color: var(--muted); font-size: var(--text-base); }
+.prv-grid { margin-top: 14px; align-items: start; }
+.prv-usage { margin-top: 14px; }
+.prv-row-gap { margin-top: 12px; flex-wrap: wrap; }
+.prv-sub { margin: 14px 0 6px; font-size: var(--text-xs); font-weight: 650; letter-spacing: 0.4px; text-transform: uppercase; color: var(--dim); }
+.prv-sub:first-child { margin-top: 0; }
+
+/* ---------- Link to the Pi-hole tab ---------- */
+.prv-link { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface-1); box-shadow: var(--shadow-xs); }
+.prv-link-icon { width: 40px; height: 40px; flex: none; border-radius: var(--radius); display: grid; place-items: center; color: var(--primary-text); background: var(--primary-soft); }
+.prv-link-icon .ic { width: 22px; height: 22px; }
+.prv-link .list-main strong { display: flex; align-items: center; gap: 8px; }
+.prv-link .btn .ic { order: 2; }
+
+.prv-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.prv-preview { font-size: var(--text-sm); cursor: pointer; }
+.prv-preview b { font-weight: 600; }
+
+/* ---------- Plan ---------- */
+.prv-plan { margin-bottom: 12px; padding: 12px 16px; }
+.prv-plan-head { display: flex; align-items: center; gap: 10px; }
+.prv-plan-head strong { display: inline-flex; align-items: center; gap: 7px; font-size: var(--text-base); }
+.prv-plan-head strong .ic { width: 16px; height: 16px; color: var(--primary-text); }
+.prv-plan.bad .prv-plan-head strong .ic { color: var(--danger-text); }
+.prv-plan-head .dim { flex: 1; font-size: var(--text-sm); }
+.prv-plan-steps { margin: 10px 0 2px; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; user-select: text; }
+.prv-plan-steps li { font-size: var(--text-sm); color: var(--muted); word-break: break-all; }
+
+/* ---------- Switches ---------- */
+.prv-switch { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-top: 1px solid var(--border-soft); }
+.prv-switch:first-child { border-top: 0; }
+.prv-sw-icon { width: 34px; height: 34px; flex: none; border-radius: var(--radius); display: grid; place-items: center; color: var(--muted); background: var(--surface-2); }
+.prv-switch.on .prv-sw-icon { color: var(--primary-text); background: var(--primary-soft); }
+.prv-sw-icon .ic { width: 18px; height: 18px; }
+.prv-sw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.prv-sw-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.prv-sw-title strong { font-size: var(--text-base); font-weight: 600; margin-right: 2px; }
+.prv-sw-desc { font-size: var(--text-sm); color: var(--muted); }
+.prv-sw-state { font-size: var(--text-xs); display: flex; align-items: center; gap: 6px; }
+
+/* ---------- Filtering DNS ---------- */
+.prv-providers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.prv-provider { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-0); }
+.prv-provider.active { border-color: var(--primary-line); background: var(--primary-soft); }
+.prv-prov-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.prv-prov-top strong { font-size: var(--text-base); }
+.prv-prov-detail { font-size: var(--text-sm); color: var(--muted); flex: 1; }
+.prv-prov-ips { font-size: var(--text-xs); color: var(--dim); }
+.prv-provider .btn { align-self: flex-start; margin-top: 4px; }
+.prv-table-wrap { box-shadow: none; }
+.prv-table td { padding: 8px 12px; font-size: var(--text-sm); }
+.prv-table th { padding: 8px 12px; }
+.prv-ad-name { display: block; font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prv-ad-type { font-size: var(--text-xs); }
+.prv-src { display: block; font-family: var(--font); font-size: var(--text-xs); color: var(--dim); }
+.prv-v6 { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prv-empty-cell { text-align: center; color: var(--muted); }
+
+/* ---------- Apps ---------- */
+.prv-apps { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.prv-running { max-height: 300px; overflow-y: auto; }
+.prv-app, .prv-picked { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border-soft); min-width: 0; }
+.prv-app:first-child { border-top: 0; }
+.prv-picked { border: 1px solid var(--primary-line); border-radius: var(--radius-lg); background: var(--primary-soft); margin-bottom: 4px; }
+.prv-app-icon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.prv-app-icon img { width: 24px; height: 24px; object-fit: contain; }
+.prv-app-icon .ic { width: 18px; height: 18px; }
+.prv-filter { width: 160px; height: 28px; }
+
+/* ---------- Data use ---------- */
+.prv-usage-list { display: flex; flex-direction: column; gap: 8px; }
+.prv-usage-row { display: grid; grid-template-columns: minmax(120px, 240px) 1fr 200px; align-items: center; gap: 12px; font-size: var(--text-sm); }
+.prv-usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.prv-usage-bar { height: 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.prv-usage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--chart-1); }
+.prv-usage-val { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1180px) {
+  .prv-providers { grid-template-columns: 1fr; }
+}

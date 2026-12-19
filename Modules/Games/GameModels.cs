@@ -31,7 +31,6 @@ public sealed class GameEntry
     public string Tint { get; set; } = "";
 }
 
-/// <summary>Shared, read-only view of the game library for other modules (the Launcher search uses it).</summary>
 /// <summary>Game mode on/off for other modules (e.g. RGB lighting). Raised on any thread.</summary>
 public static class GameModeSignal
 {
@@ -46,6 +45,7 @@ public static class GameModeSignal
     }
 }
 
+/// <summary>Shared, read-only view of the game library for other modules (the Launcher search uses it).</summary>
 public static class GameCatalog
 {
     private static volatile IReadOnlyList<GameEntry> _games = Array.Empty<GameEntry>();
@@ -114,4 +114,9 @@ internal sealed class GamesSettings
     public GameModeOptions GameMode { get; set; } = new();
     public GameModeState GameModeState { get; set; } = new();
     public string Sort { get; set; } = "recent";
+    public DealsSettings Deals { get; set; } = new();
+    public PriceSettings Prices { get; set; } = new();
+    public CrosshairSettings Crosshair { get; set; } = new();
+    public FpsSettings Fps { get; set; } = new();
+    public ControllerSettings Controller { get; set; } = new();
 }

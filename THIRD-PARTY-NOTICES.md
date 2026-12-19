@@ -14,7 +14,19 @@ MultiKey Dashboard uses the following projects. Each one remains under its own l
 
 ## Icons
 
-- **Lucide** icon shapes (https://lucide.dev): ISC licence, © Lucide Contributors. They are redrawn in `wwwroot/icons.js` and some module scripts.
+- **Phosphor Icons** (https://phosphoricons.com, https://github.com/phosphor-icons/core): MIT licence, © 2023 Phosphor Icons. The regular and fill weights of the icons the app uses are bundled in `wwwroot/icons.js`.
+
+  > MIT License
+  >
+  > Copyright (c) 2023 Phosphor Icons
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+- **Lucide** icon shapes (https://lucide.dev): ISC licence, © Lucide Contributors. Some module scripts still define Lucide-style icons with `MK.addIcons`; they are shown only where no Phosphor icon is mapped.
 
 ## Downloaded by the setup program or the app (not included in this repository)
 

@@ -1,0 +1,6 @@
+{
+  "view": { "id": "displays", "title": "Displays", "subtitle": "Resolution, refresh rate, HDR, scaling, profiles and automatic dark mode", "icon": "monitor", "order": 52 },
+  "title": "Displays",
+  "icon": "monitor",
+  "description": "Monitor modes with a safety revert, HDR, scaling, display profiles, Win+P modes and dark mode at sunset."
+}
