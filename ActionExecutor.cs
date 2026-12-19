@@ -43,6 +43,9 @@ public static class ActionExecutor
     public static void Register(string type, Func<string, string?> press, Func<string, string?>? release = null) =>
         Handlers[type] = new Handler(press, release);
 
+    /// <summary>The action types modules have registered, for pickers and rule validation.</summary>
+    public static IReadOnlyCollection<string> RegisteredTypes => Handlers.Keys.ToArray();
+
     /// <summary>Called by the keyboard thread when a bound key is released.</summary>
     public static void Release(ActionConfig action)
     {

@@ -272,7 +272,7 @@ internal sealed class CameraServer : IDisposable
         {
             // Notice when the other side leaves (and answer WebSocket pings and closes).
             var reader = Task.Run(() => ReadUntilClosedAsync(client), CancellationToken.None);
-            var header = new byte[14];
+            var header = new byte[16]; // 2 + 8 (length) + 1 (kind) + 4 (colour length)
             while (!cts.IsCancellationRequested)
             {
                 if (!await client.Signal.WaitAsync(5000, cts.Token).ConfigureAwait(false))

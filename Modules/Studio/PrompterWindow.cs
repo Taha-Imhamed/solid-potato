@@ -95,7 +95,7 @@ internal sealed class PrompterWindow : Window
         root.Children.Add(_back);
         root.Children.Add(_host);
         root.Children.Add(_guide);
-        root.Children.Add(_countdownBack);
+        _host.Children.Add(_countdownBack); // inside the mirrored part, so it reads right in a prompter glass
         Content = root;
 
         _boundsTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
@@ -455,8 +455,8 @@ internal sealed class PrompterWindow : Window
         Width = Math.Min(Width, vw);
         Height = Math.Min(Height, vh);
         var work = SystemParameters.WorkArea;
-        double x = double.IsNaN(_s.X) ? work.Left + (work.Width - Width) / 2 : _s.X;
-        double y = double.IsNaN(_s.Y) ? work.Top + 24 : _s.Y;
+        double x = _s.X ?? work.Left + (work.Width - Width) / 2;
+        double y = _s.Y ?? work.Top + 24;
         Left = Math.Clamp(x, vx, Math.Max(vx, vx + vw - Width));
         Top = Math.Clamp(y, vy, Math.Max(vy, vy + vh - Height));
     }

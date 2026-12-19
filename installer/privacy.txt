@@ -22,4 +22,18 @@ The app only connects to other computers for features you use:
 - Spotify: only after you connect your own Spotify developer app.
 - Phone remote "from anywhere": only when you turn it on. It downloads Microsoft's devtunnel
   or Cloudflare's cloudflared tool and relays your phone's traffic through that service.
+- Updates: the app asks github.com which version is newest. Nothing about you is sent.
+- Free games and prices (Games tab): asks the Epic Games Store, GamerPower, CheapShark and Steam.
+  A Steam wishlist is read only if you enter your own Steam profile.
+- Ad blocker (Pi-hole tab): downloads public blocklists. While it is on, DNS lookups go through
+  the app on this PC and then to the DNS service you chose. The query log stays on this PC.
+- Twitch chat (Streaming tab): connects to Twitch only for a channel you enter.
+- Captions and background blur: download their models once (whisper.cpp, Hugging Face). Audio,
+  video and camera frames are processed on this PC and are never uploaded.
+- Apps tabs (RustyFiles, PhoneBox, Argus, LocalSend, Syncthing, Flow Launcher, ShareX, RustDesk):
+  each is downloaded from its official source only when you click Install, and then follows its
+  own privacy policy.
+- Clipboard history, screen time and vault data stay on this PC. The clipboard is shared with
+  your phone only if you turn that on.
+- Uninstalling also puts back the DNS servers the ad blocker replaced.
 - Setup and optional tools are downloaded from the sites listed above.

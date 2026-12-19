@@ -9,7 +9,7 @@
 ; Testing: MultiKeyDashboard-Updater.exe /MANIFEST=<url of a latest.json>
 
 #ifndef AppVersion
-  #define AppVersion "2.2.0"
+  #define AppVersion "2.2.1"
 #endif
 #define RepoUrl "https://github.com/Taha-Imhamed/solid-potato"
 #define ManifestUrl RepoUrl + "/releases/latest/download/latest.json"

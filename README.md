@@ -55,8 +55,24 @@ The app runs as administrator. It needs that for the keyboard driver, temperatur
 | **Devices** | Bluetooth devices with one-key connect and battery level, USB devices with plug-in alerts, mouse settings and speed presets, controller tester, webcam preview and settings, printers, safe eject. |
 | **Security** | Defender status and quick scan, firewall, apps using your camera or mic right now, failed sign-in alerts. |
 | **Network** | Speed test, devices on your network, ping monitor with alerts, saved Wi-Fi passwords, share Wi-Fi as a QR code. |
-| **Phone remote** | Scan a QR code and your phone becomes a Stream Deck–style button pad: pages and folders, media and volume, shutdown, restart and sleep, wake-on-LAN. It works on your home network, or from anywhere through a Cloudflare link protected by a PIN. |
-| **Settings** | Start with Windows, hide tabs you don't use. |
+| **Phone remote** | Scan a QR code and your phone becomes a Stream Deck–style button pad: pages and folders, media and volume, shutdown, restart and sleep, wake-on-LAN. It works on your home network, or from anywhere through Microsoft Dev Tunnels or a Cloudflare link, protected by a PIN. Send files and text both ways, share the clipboard, and find, lock or ring your PC. |
+| **Automations** | Rules: "when X, only if Y, do Z". Triggers include app start, device connect, time, sunset, lock, battery, Wi-Fi and idle. Any action from any tab can run. Templates, history and import/export. |
+| **Capture** | Instant replay (save the last 30 seconds with a key), screen recorder with mic and webcam bubble, GIF maker, key overlay. |
+| **Creator** | Automatic captions on your PC (whisper.cpp), clip editor with 9:16 export, thumbnail maker, stream markers. |
+| **Studio** | Teleprompter hidden from recordings, webcam background blur or removal. |
+| **Streaming** | OBS control (scenes, record, stream, audio), overlays for your stream, read-only Twitch chat. |
+| **Clipboard** | History with search, pinned snippets, popup on Ctrl+Shift+V. |
+| **Vault** | 2FA codes, an encrypted private folder and app lock behind a PIN. |
+| **Displays** | Refresh rate, HDR, resolution, scaling and monitor profiles with an automatic undo; dark mode at sunset. |
+| **Windows** | Saved window layouts, pin on top, transparency, snap zones, panic button, privacy screen. |
+| **Files** | Disk space map, duplicate finder, download manager. |
+| **Screen time** | Time per app and site, and an electricity cost estimate. |
+| **Developer** | Ports in use, environment variables, JSON/Base64/hash/regex tools, local servers, Git status. |
+| **Ad block & Privacy** | Windows privacy switches with undo, filtering DNS, block an app from the internet, data use per app. |
+| **Pi-hole** | A Pi-hole-style ad blocker on this PC with a dashboard and query log, or a remote for your own Pi-hole. |
+| **Apps** | Install, update and open RustyFiles, PhoneBox, ARGUS, LocalSend, Syncthing, Flow Launcher, ShareX and RustDesk. They run as separate programs. |
+| **Backup** | Back up and restore all settings to one file or a OneDrive folder; in-app update check. |
+| **Settings** | Light and dark themes, start with Windows, hide tabs you don't use, load tabs only when opened. Press **Ctrl+K** to search every tab, setting and action. |
 
 Almost everything can be put on a key: each feature has a **Bind to key** button.
 
@@ -82,7 +98,10 @@ Almost everything can be put on a key: each feature has a **Bind to key** button
 | Spotify playlists and search | A free app on [developer.spotify.com](https://developer.spotify.com/dashboard) and a **Spotify Premium** account. The Media tab shows the steps. |
 | Discord controls | Set the same keybinds in Discord once. The Chat & calls tab shows how. |
 | RGB lighting | [OpenRGB](https://openrgb.org) with its SDK server turned on. |
-| Phone remote from anywhere | Nothing extra. The app downloads Cloudflare's `cloudflared` the first time you turn it on. Your network must allow outgoing port 7844. |
+| Phone remote from anywhere | Microsoft Dev Tunnels (sign in once with GitHub or Microsoft; uses port 443) or Cloudflare (no account; your network must allow outgoing port 7844). The app downloads the tool the first time you turn it on. |
+| Duo cam, Streaming | [OBS Studio](https://obsproject.com). |
+| FPS limit | RivaTuner Statistics Server (RTSS). |
+| Keyboard-to-controller | The ViGEmBus driver, downloaded only if you ask. Some anti-cheat systems flag virtual controllers and overlays. |
 
 ---
 

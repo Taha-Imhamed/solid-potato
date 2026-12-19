@@ -1,0 +1,6 @@
+{
+  "view": { "id": "creator", "title": "Creator", "subtitle": "Local captions, clip editor, thumbnails and recording markers", "icon": "scissors", "order": 37 },
+  "title": "Creator",
+  "icon": "scissors",
+  "description": "Caption videos locally, trim and join clips, make thumbnails and mark moments in recordings."
+}

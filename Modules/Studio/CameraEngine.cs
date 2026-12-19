@@ -20,7 +20,7 @@ internal sealed record CameraOptions(
 /// <summary>
 /// The background blur / removal pipeline, on its own thread at up to 30 frames per second:
 /// source frame -> crop (cover or auto-framing), mirror and scale to 1280 x 720 -> person mask from the
-/// segmentation model (256 x 144) -> temporal and edge smoothing -> background (mask-weighted blur, image,
+/// segmentation model (256 x 256) -> temporal and edge smoothing -> background (mask-weighted blur, image,
 /// colour or transparent) -> composite. A second thread encodes JPEGs for the feed server, only while
 /// someone is watching. Everything stays in memory; nothing is recorded or sent anywhere.
 /// </summary>
@@ -31,11 +31,12 @@ internal sealed class CameraEngine : IDisposable
     private const int QW = 320, QH = 180;
     private const double FramePeriodMs = 1000.0 / 30.0;
 
-    private readonly ParallelOptions _parallel = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8) };
+    private readonly ParallelOptions _parallel = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) };
     private readonly byte[] _work = new byte[W * H * 4];
     private readonly byte[] _out = new byte[W * H * 4];
     private readonly byte[] _quarter = new byte[QW * QH * 3];
-    private readonly int[] _qb = new int[QW * QH], _qg = new int[QW * QH], _qr = new int[QW * QH], _qw = new int[QW * QH], _qt = new int[QW * QH];
+    private readonly int[] _qb = new int[QW * QH], _qg = new int[QW * QH], _qr = new int[QW * QH], _qw = new int[QW * QH];
+    private readonly int[][] _qt = { new int[QW * QH], new int[QW * QH], new int[QW * QH], new int[QW * QH] };
     private readonly int[] _qx0 = new int[W], _qx1 = new int[W], _qxf = new int[W];
     private readonly byte[] _colorRow = new byte[W * 3];
     private readonly byte[] _checkerA = new byte[W * 3], _checkerB = new byte[W * 3];
@@ -83,7 +84,7 @@ internal sealed class CameraEngine : IDisposable
 
     // ----- Wiring (set before Start; read on the engine threads) -----
 
-    /// <summary>How many JPEG consumers there are: (plain picture, picture + transparency).</summary>
+    /// <summary>Who wants JPEGs: (Motion JPEG viewers, WebSocket viewers that can show transparency).</summary>
     public Func<(bool Opaque, bool Alpha)>? JpegDemand { get; set; }
 
     /// <summary>A frame was encoded: (jpeg, colour jpeg for transparency, mask jpeg). Encoder thread.</summary>
@@ -322,7 +323,7 @@ internal sealed class CameraEngine : IDisposable
         FrameReady?.Invoke(result);
         var demand = JpegDemand?.Invoke() ?? (false, false);
         bool alpha = demand.Alpha && effect == "remove";
-        bool opaque = demand.Opaque;
+        bool opaque = demand.Opaque || (demand.Alpha && !alpha);
         if (opaque || alpha)
         {
             lock (_encLock)
@@ -586,14 +587,12 @@ internal sealed class CameraEngine : IDisposable
         int radius = (int)Math.Round(strength / 100.0 * 13);
         if (radius > 0)
         {
-            // Three box passes are close to a Gaussian.
-            for (int pass = 0; pass < 3; pass++)
+            // Three box passes are close to a Gaussian. The four planes are independent.
+            int[][] planes = { _qb, _qg, _qr, _qw };
+            Parallel.For(0, 4, _parallel, i =>
             {
-                BoxBlur(_qb, _qt, radius);
-                BoxBlur(_qg, _qt, radius);
-                BoxBlur(_qr, _qt, radius);
-                BoxBlur(_qw, _qt, radius);
-            }
+                for (int pass = 0; pass < 3; pass++) BoxBlur(planes[i], _qt[i], radius);
+            });
         }
         byte[] q = _quarter;
         for (int i = 0, o = 0; i < QW * QH; i++, o += 3)
@@ -609,7 +608,8 @@ internal sealed class CameraEngine : IDisposable
     /// <summary>A normalised box blur (horizontal, then vertical) with clamped edges, in place.</summary>
     private static void BoxBlur(int[] data, int[] temp, int radius)
     {
-        int size = radius * 2 + 1;
+        // Divide by the window size with a multiply: sums stay below 2^26, so 64-bit maths has room.
+        long scale = (1L << 24) / (radius * 2 + 1) + 1;
         for (int y = 0; y < QH; y++)
         {
             int row = y * QW;
@@ -617,7 +617,7 @@ internal sealed class CameraEngine : IDisposable
             for (int k = -radius; k <= radius; k++) sum += data[row + Math.Clamp(k, 0, QW - 1)];
             for (int x = 0; x < QW; x++)
             {
-                temp[row + x] = (int)(sum / size);
+                temp[row + x] = (int)((sum * scale) >> 24);
                 sum += data[row + Math.Min(QW - 1, x + radius + 1)] - data[row + Math.Max(0, x - radius)];
             }
         }
@@ -627,7 +627,7 @@ internal sealed class CameraEngine : IDisposable
             for (int k = -radius; k <= radius; k++) sum += temp[Math.Clamp(k, 0, QH - 1) * QW + x];
             for (int y = 0; y < QH; y++)
             {
-                data[y * QW + x] = (int)(sum / size);
+                data[y * QW + x] = (int)((sum * scale) >> 24);
                 sum += temp[Math.Min(QH - 1, y + radius + 1) * QW + x] - temp[Math.Max(0, y - radius) * QW + x];
             }
         }

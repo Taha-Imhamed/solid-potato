@@ -149,27 +149,12 @@ public sealed class AutomationsModule : IAppModule, IAutoHost
 
     string? IAutoHost.RunAction(string type, string target, string label) => _ctx.RunAction(type, target, label);
 
-    /// <summary>
-    /// Action types the host knows, or null when they cannot be read. The registry has no public list,
-    /// so its private table is read by reflection; if that changes, every action counts as available.
-    /// </summary>
+    /// <summary>Action types the host knows: the built-in ones plus everything modules registered.</summary>
     private static HashSet<string>? RegistryTypes()
     {
-        try
-        {
-            var field = typeof(ActionExecutor).GetField("Handlers", BindingFlags.NonPublic | BindingFlags.Static);
-            if (field?.GetValue(null) is not IDictionary table) return null;
-            var set = new HashSet<string>(CoreActionTypes, StringComparer.OrdinalIgnoreCase);
-            foreach (object key in table.Keys)
-            {
-                if (key is string type) set.Add(type);
-            }
-            return set;
-        }
-        catch
-        {
-            return null;
-        }
+        var set = new HashSet<string>(CoreActionTypes, StringComparer.OrdinalIgnoreCase);
+        foreach (string type in ActionExecutor.RegisteredTypes) set.Add(type);
+        return set;
     }
 
     bool IAutoHost.ActionExists(string type) => ActionAvailable(type, RegistryTypes());

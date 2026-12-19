@@ -1,0 +1,6 @@
+{
+  "view": { "id": "studio", "title": "Studio", "subtitle": "Teleprompter and a camera with background blur for calls and videos", "icon": "film-slate", "order": 39 },
+  "title": "Studio",
+  "icon": "film-slate",
+  "description": "Teleprompter that is hidden from screen recordings, and webcam background blur or removal through OBS's virtual camera."
+}

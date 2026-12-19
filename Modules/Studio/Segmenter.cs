@@ -6,22 +6,22 @@ using Microsoft.ML.OnnxRuntime;
 namespace MultiKeyDashboard.Modules.Studio;
 
 /// <summary>
-/// The person-segmentation model: MediaPipe Selfie Segmentation (landscape, 256 x 144), Apache-2.0, by Google.
+/// The person-segmentation model: MediaPipe Selfie Segmentation (general, 256 x 256), Apache-2.0, by Google.
 /// The ONNX conversion is published by the "onnx-community" organisation on Hugging Face. It is downloaded
 /// on first use from a pinned revision and must match a pinned SHA-256 before it is loaded.
 /// </summary>
 internal static class SegmentationModel
 {
-    public const string Name = "MediaPipe Selfie Segmentation (landscape)";
+    public const string Name = "MediaPipe Selfie Segmentation";
     public const string License = "Apache-2.0";
-    public const string Page = "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape";
-    public const string Url = "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx";
-    public const string Sha256 = "7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24";
-    public const long Size = 462_338;
+    public const string Page = "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation";
+    public const string Url = "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx";
+    public const string Sha256 = "3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad";
+    public const long Size = 462_352;
     private const long MaxBytes = 4 * 1024 * 1024;
 
     public static string PathIn(string dataDirectory) =>
-        System.IO.Path.Combine(dataDirectory, "studio", "models", "selfie_segmentation_landscape.onnx");
+        System.IO.Path.Combine(dataDirectory, "studio", "models", "selfie_segmentation.onnx");
 
     /// <summary>True when the file is there and matches the pinned hash.</summary>
     public static bool Verify(string path)
@@ -132,9 +132,11 @@ internal sealed class Segmenter : IDisposable
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 4, 1, 4),
+            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 4, 1, 2),
             InterOpNumThreads = 1
         };
+        // Idle worker threads sleep instead of spinning: a little slower per frame, far less CPU at 30 fps.
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
         // Read the bytes ourselves so the file that was hashed is the one that is loaded.
         byte[] bytes = File.ReadAllBytes(path);
         if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(SegmentationModel.Sha256, StringComparison.OrdinalIgnoreCase))

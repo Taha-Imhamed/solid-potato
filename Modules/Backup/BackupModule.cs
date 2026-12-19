@@ -35,6 +35,7 @@ public sealed class BackupModule : IAppModule
     private static readonly string AppVersion = typeof(BackupModule).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     private readonly object _sync = new();
+    private readonly object _stateFile = new();
     private readonly SemaphoreSlim _operation = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private readonly Stopwatch _uptime = Stopwatch.StartNew();
@@ -197,7 +198,7 @@ public sealed class BackupModule : IAppModule
         {
             string json;
             lock (_sync) json = JsonSerializer.Serialize(_state, Json);
-            lock (_statePath)
+            lock (_stateFile)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
                 string temp = _statePath + ".tmp";

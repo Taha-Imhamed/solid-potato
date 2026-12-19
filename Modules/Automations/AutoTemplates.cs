@@ -51,12 +51,12 @@ internal static class AutoTemplates
         {
             Id = "dark-23", Icon = "moon", Needs = new[] { "system.toggle" },
             Title = "At 23:00: dark mode",
-            Description = "Switches between dark and light at 23:00. The action is a toggle: start from the light theme.",
+            Description = "Turns on dark mode at 23:00.",
             Rule = new AutoRule
             {
                 Name = "Dark mode at 23:00",
                 Trigger = new AutoTrigger { Type = "time.at", Time = "23:00" },
-                Steps = { Step("system.toggle", "darkmode", "Toggle dark mode") }
+                Steps = { Step("system.toggle", "darkmode:on", "Turn on dark mode") }
             }
         },
         new AutoTemplate

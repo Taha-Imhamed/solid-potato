@@ -20,6 +20,16 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // Called by the uninstaller: put back the DNS servers the ad blocker replaced, then exit.
+        if (e.Args.Any(a => string.Equals(a, "--restore-dns", StringComparison.OrdinalIgnoreCase)))
+        {
+            int code;
+            try { code = Modules.Privacy.PrivacyModule.RestoreDnsForSetup(); }
+            catch { code = 1; }
+            Shutdown(code);
+            return;
+        }
+
         bool startMinimized = e.Args.Any(a =>
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 

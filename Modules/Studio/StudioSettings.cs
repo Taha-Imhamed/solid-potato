@@ -42,8 +42,8 @@ public sealed class PrompterSettings
     public bool HideFromCapture { get; set; } = true;
     public bool ClickThrough { get; set; }
     public bool Wheel { get; set; } = true;
-    public double X { get; set; } = double.NaN;
-    public double Y { get; set; } = double.NaN;
+    public double? X { get; set; }
+    public double? Y { get; set; }
     public double Width { get; set; } = 760;
     public double Height { get; set; } = 380;
 
@@ -59,8 +59,8 @@ public sealed class PrompterSettings
         TextColor = StudioColor.Normalize(TextColor, "#FFFFFF");
         Width = Clamp(Width, 320, 8000, 760);
         Height = Clamp(Height, 160, 8000, 380);
-        if (double.IsInfinity(X)) X = double.NaN;
-        if (double.IsInfinity(Y)) Y = double.NaN;
+        if (X is double x && !double.IsFinite(x)) X = null;
+        if (Y is double y && !double.IsFinite(y)) Y = null;
     }
 
     private static double Clamp(double v, double min, double max, double fallback) =>
@@ -87,6 +87,8 @@ public sealed class CameraSettings
     public int ObsPort { get; set; } = 4455;
     /// <summary>The OBS WebSocket password, DPAPI-encrypted for the current Windows user.</summary>
     public string ObsPasswordProtected { get; set; } = "";
+    /// <summary>OBS answered here once, so it is worth trying again without being asked.</summary>
+    public bool ObsKnown { get; set; }
     /// <summary>Go back to the scene that was live before when the virtual camera stops.</summary>
     public bool RestoreScene { get; set; } = true;
     /// <summary>Loopback port of the feed server (for the OBS browser source).</summary>
@@ -301,6 +303,7 @@ internal sealed class ScriptStore
                     case "t": inText = !reader.IsEmptyElement; break;
                     case "tab": sb.Append("    "); break;
                     case "br" or "cr": sb.Append('\n'); break;
+                    case "p" when reader.IsEmptyElement: sb.Append('\n'); break; // an empty paragraph is a blank line
                 }
             }
             else if (reader.NodeType == XmlNodeType.EndElement && reader.NamespaceURI == w)

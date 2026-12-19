@@ -39,6 +39,19 @@ These are downloaded from the official sources only when needed.
 - **VB-Audio Virtual Cable** (https://vb-audio.com/Cable/), © VB-Audio Software. Donationware; see its licence.
 - **PawnIO** (https://pawnio.eu), © namazso. See its licence.
 - **cloudflared** (https://github.com/cloudflare/cloudflared), © Cloudflare, Inc. Apache-2.0.
+- **Microsoft Dev Tunnels CLI** (`devtunnel`), © Microsoft Corporation, under Microsoft's licence terms. Downloaded only when you turn on remote access through Dev Tunnels.
+- **FFmpeg** (https://ffmpeg.org; builds from https://github.com/BtbN/FFmpeg-Builds). GPL build, downloaded on first use by Capture and Creator and run as a separate program.
+- **whisper.cpp** (https://github.com/ggml-org/whisper.cpp), MIT licence, and **Whisper** speech models (https://huggingface.co/ggerganov/whisper.cpp), MIT licence, © OpenAI. Downloaded only when you install captions in the Creator tab.
+- **MediaPipe selfie segmentation model** (https://huggingface.co/onnx-community/mediapipe_selfie_segmentation), Apache-2.0, © Google LLC; the ONNX file is a conversion published by the onnx-community organisation, checked against a pinned SHA-256. Downloaded only when you turn on background blur in the Studio tab.
+- **ViGEmBus** driver (https://github.com/nefarius/ViGEmBus), BSD-3-Clause, © Nefarius Software Solutions e.U. The project is archived. Downloaded only if you ask for it in Games > Controller.
+- **RivaTuner Statistics Server (RTSS)**, © Unwinder. Not downloaded by the app; the FPS limit uses your own installed copy.
+- **PhoneBox** (https://github.com/ersinkoc/phonebox), MIT licence, © 2026 Ersin KOÇ. The Windows agent is downloaded from its GitHub releases when you install it from the PhoneBox tab, checked against its SHA-256 and run unmodified.
+- **RustyFiles** (https://github.com/gelenmedya/rustyfiles) and its add-ons HyperDownload, HyperTask, inalterm and rustyeq, MIT licence, © 2026 Özer Güzel (gelenmedya). Downloaded from GitHub releases when you install them from the RustyFiles tab and run unmodified.
+- **ARGUS Core** (https://github.com/Odingard/argus-core), © 2026 Odingard Security. The core is MIT-licensed; the package also contains `argus/pro` code under separate commercial terms. Installed with pip into a private Python environment when you install it from the Argus tab.
+- **LocalSend** (Apache-2.0, © Tien Do Nam), **Syncthing** (MPL-2.0, © The Syncthing Authors), **Flow Launcher** (MIT, © Flow Launcher contributors), **ShareX** (GPL-3.0, © ShareX Team) and **RustDesk** (AGPL-3.0, © Purslane Ltd). Each is downloaded from its official releases when you install it from its tab and runs unmodified as a separate program; none of their code is part of this app.
+- **Blocklists** for the ad blocker: StevenBlack/hosts (MIT), OISD and AdGuard DNS filter (GPL-3.0). Downloaded at run time; not included.
+
+**Pi-hole** (https://pi-hole.net, EUPL-1.2) is not included or downloaded. The Pi-hole tab is an independent implementation that can also talk to your own Pi-hole through its public API.
 
 ## Online services the app can use
 
@@ -46,3 +59,8 @@ These are downloaded from the official sources only when needed.
 - **Cloudflare** speed test endpoints and quick tunnels.
 - **Spotify Web API**, under Spotify's developer terms.
 - **api.ipify.org**, only when you ask to see your public IP.
+- **GitHub API**, to check for app updates and to download the tools listed above.
+- **Epic Games Store**, **GamerPower**, **CheapShark** and **Steam** public endpoints for free games and prices.
+- **Twitch** chat (read-only) and, with your own client ID, the Twitch API.
+- **Microsoft Dev Tunnels**, only when you turn on remote access through it.
+- **Filtering DNS** (AdGuard DNS, Cloudflare for Families), only when you choose one.

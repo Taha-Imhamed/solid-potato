@@ -749,9 +749,12 @@ public sealed class SystemModule : IAppModule
         switch (target.Trim().ToLowerInvariant())
         {
             case "darkmode":
+            case "darkmode:on":
+            case "darkmode:off":
                 Task.Run(() =>
                 {
-                    bool dark = !SystemControls.IsDarkMode();
+                    string wanted = target.Trim().ToLowerInvariant();
+                    bool dark = wanted == "darkmode:on" || (wanted != "darkmode:off" && !SystemControls.IsDarkMode());
                     string? error = SystemControls.SetDarkMode(dark);
                     if (error != null) _ctx.Toast(error, "error");
                     RefreshControls();

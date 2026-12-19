@@ -17,7 +17,7 @@
 ; touched by setup or uninstall.
 
 #ifndef AppVersion
-  #define AppVersion "2.2.0"
+  #define AppVersion "2.2.1"
 #endif
 #define AppName "MultiKey Dashboard"
 #define AppExe "MultiKeyDashboard.exe"
@@ -95,6 +95,7 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""MultiKeyDashboard (open)
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{app}\{#AppExe}"; Parameters: "--restore-dns"; Flags: runhidden; RunOnceId: "RestoreDns"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""MultiKeyDashboard"" /F"; Flags: runhidden; RunOnceId: "DeleteLogonTask"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""MultiKeyDashboard (open)"" /F"; Flags: runhidden; RunOnceId: "DeleteOpenTask"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""MultiKey Dashboard Remote"""; Flags: runhidden; RunOnceId: "DeleteFirewallRule"

@@ -461,6 +461,10 @@ public sealed class ModuleHost : IDisposable
         if (dot <= 0) return false;
         if (!_modules.TryGetValue(fullType[..dot], out var module)) return false;
 
+        // The page message's JSON document is disposed when this call returns, but modules often read
+        // the payload later on a background thread. Hand them a copy that outlives the document.
+        if (payload.ValueKind != JsonValueKind.Undefined) payload = payload.Clone();
+
         try
         {
             module.Handle(fullType[(dot + 1)..], payload);

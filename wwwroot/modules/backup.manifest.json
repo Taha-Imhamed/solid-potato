@@ -1,0 +1,7 @@
+{
+  "eager": true,
+  "view": { "id": "backup", "title": "Backup & updates", "subtitle": "Back up and restore your settings, and keep the app up to date", "icon": "clock-counter-clockwise", "order": 95 },
+  "title": "Backup & updates",
+  "icon": "clock-counter-clockwise",
+  "description": "One-file backups, checked restores, automatic backups to a folder and in-app updates. The script loads at start because it answers the palette's Check for updates command and shows the Update available badge; the page itself is built when the tab is first opened."
+}

@@ -1,0 +1,75 @@
+/* Backup & updates (modules/backup.js). Tokens only; see wwwroot/THEME.md. */
+
+/* The page's blocks keep the 28px rhythm that styles.css gives to .section + .section. */
+.backup-view > * + * { margin-top: 28px; }
+#backupTop:empty { display: none; }
+#backupTop:empty + * { margin-top: 0; }
+#backupTop { display: flex; flex-direction: column; gap: var(--space-4); }
+#backupTop > * { margin: 0; }
+.backup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+.backup-grid > .section { margin-top: 0; }
+@media (max-width: 1100px) { .backup-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.backup-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: var(--space-4); align-items: stretch; margin-bottom: var(--space-4); }
+.backup-update-actions { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: var(--space-2); min-width: 220px; }
+.backup-update-actions .row { justify-content: flex-end; }
+@media (max-width: 900px) {
+  .backup-versions { grid-template-columns: minmax(0, 1fr); }
+  .backup-update-actions { align-items: flex-start; }
+}
+
+.backup-progress { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; font-size: var(--text-sm); color: var(--muted); }
+
+.backup-total { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); }
+.backup-total strong { font-size: var(--text-xl); font-weight: 650; color: var(--text); }
+.backup-total span { font-size: var(--text-sm); color: var(--muted); }
+
+.backup-list { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: var(--space-3); overflow: hidden; }
+.backup-list .list-row { padding: 9px 14px; }
+.backup-cat { cursor: pointer; }
+.backup-cat input, .backup-check input { width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
+
+.backup-check { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border-soft); cursor: pointer; }
+.backup-check input { margin-top: 2px; }
+.backup-check strong { display: block; font-size: var(--text-base); font-weight: 600; color: var(--text); }
+.backup-check span { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--muted); line-height: 1.5; }
+
+.backup-passwords { padding-top: var(--space-3); border-top: 1px solid var(--border-soft); margin-bottom: var(--space-2); }
+.backup-actions { margin-top: var(--space-4); gap: var(--space-2); }
+#backupCreated:not(:empty) { margin-top: var(--space-3); }
+#backupCreated .mono { word-break: break-all; }
+
+.backup-where { margin: var(--space-2) 0 0; padding-left: 18px; font-size: var(--text-sm); color: var(--muted); }
+.backup-where .mono { color: var(--text); }
+.backup-view .card .notice { margin-bottom: var(--space-3); }
+.backup-view .notice > div { min-width: 0; }
+
+.backup-file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-0); }
+.backup-file > .ic { width: 22px; height: 22px; flex: none; color: var(--primary-text); }
+.backup-file > div { flex: 1; min-width: 0; }
+.backup-file strong { display: block; font-size: var(--text-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-file span:not(.badge):not(.dot) { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--muted); }
+
+.backup-sync-notice { align-items: center; }
+.backup-sync-notice > div:first-of-type { flex: 1; }
+.backup-new .card-head { border-bottom: 0; }
+
+.backup-view .setting-row > div:first-child { min-width: 0; }
+.backup-view .setting-row .mono { display: inline; word-break: break-all; color: var(--text); }
+.backup-view .setting-row .badge { display: inline-flex; margin: 0 0 0 var(--space-2); }
+.backup-view .setting-row .row { flex: none; gap: var(--space-2); }
+.backup-view .setting-row .switch .slider { margin-top: 0; }
+.backup-muted { color: var(--dim); }
+.backup-number { width: 84px; }
+.backup-auto-password { width: 190px; }
+.backup-auto-foot { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-soft); gap: var(--space-3); }
+.backup-modal { width: min(460px, 100%); }
+.backup-modal p { margin: 0 0 var(--space-2); line-height: 1.55; }
+
+/* Sidebar: "Update available". */
+.backup-widget { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--primary-line); border-radius: var(--radius); background: var(--primary-soft); color: var(--primary-text); font: inherit; text-align: left; cursor: pointer; }
+.backup-widget:hover { background: var(--primary-soft-strong); }
+.backup-widget:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.backup-widget .ic { width: 16px; height: 16px; flex: none; }
+.backup-widget b { display: block; font-size: var(--text-sm); font-weight: 650; color: var(--text); }
+.backup-widget i { display: block; font-style: normal; font-size: var(--text-xs); color: var(--muted); }
